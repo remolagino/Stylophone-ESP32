@@ -5,17 +5,9 @@
 .vscode/launch.json
 .vscode/ipch
 
-# KiCad
-*-backups/
-*.lck
+# EasyEDA Pro / CAO
 *.bak
-*.bck
-*.kicad_pcb-bak
-*.kicad_sch-bak
-fp-info-cache
-_autosave-*
-
-# Build / Fabrication temp
+*.lck
 *.tmp
 *.log
 

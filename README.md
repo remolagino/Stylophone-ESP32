@@ -16,5 +16,5 @@ Synthétiseur portable au look rétro de **Stylophone classique** (stylet métal
 ## Structure du projet
 * `SPECIFICATIONS.md` : Spécifications techniques consolidées.
 * `platformio.ini`, `include/`, `src/` : Firmware ESP32-S3 (PlatformIO / Arduino).
-* `hardware/` *(à venir)* : Schéma, PCB KiCad et BOM JLCPCB.
+* `hardware/` : BOM JLCPCB (`BOM.md`, `bom_jlcpcb.csv`), architecture du schéma et fichiers **EasyEDA Pro**.
 * `enclosure/` *(à venir)* : Boîtier 3D imprimable (PLA/PETG).

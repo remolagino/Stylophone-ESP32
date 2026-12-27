@@ -2,7 +2,7 @@
 
 // ============================================================================
 // Pinout préliminaire — Stylophone DIY sur Waveshare ESP32-S3-Zero
-// À valider lors de la saisie du schéma KiCad.
+// À valider lors de la saisie du schéma EasyEDA Pro.
 // ============================================================================
 
 // --- Clavier & Contrôles façade (3x 74HC165 chaînés en SOIC-16 = 24 bits) ---

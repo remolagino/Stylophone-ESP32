@@ -58,5 +58,5 @@ Ce document consolide les choix techniques retenus pour le projet.
 
 ## 6. Structure du dépôt
 * `platformio.ini`, `include/`, `src/` : Firmware ESP32-S3 (PlatformIO).
-* `hardware/` *(à venir)* : Schéma, PCB KiCad, BOM et fichiers de fabrication/PCBA JLCPCB.
+* `hardware/` : BOM JLCPCB, architecture du schéma et conception PCB sous **EasyEDA Pro**.
 * `enclosure/` *(à venir)* : Modélisation 3D du boîtier imprimable (PLA/PETG).
