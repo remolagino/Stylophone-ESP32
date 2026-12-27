@@ -28,7 +28,7 @@ struct SynthState {
 
 // --- Pilotage LED RGB WS2812 intégrée sur Waveshare ESP32-S3-Zero (GPIO21) ---
 void setLedRGB(uint8_t r, uint8_t g, uint8_t b) {
-    neopixelWrite(PIN_ONBOARD_LED, r, g, b);
+    rgbLedWrite(PIN_ONBOARD_LED, r, g, b);
 }
 
 void hsvToRgb(uint8_t h, uint8_t& r, uint8_t& g, uint8_t& b) {
