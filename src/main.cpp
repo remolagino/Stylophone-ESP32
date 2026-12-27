@@ -26,6 +26,7 @@ struct SynthState {
     int bpm = 120;          // 60 .. 180
     bool trPlay = false;    // Séquenceur TR-808 actif (bat la LED !)
     String ledMode = "blink";
+    String engine = "moog";
     uint32_t noteFlashUntil = 0;
     uint8_t lastNote = 0;
 
@@ -162,6 +163,7 @@ void handleState() {
     json += "\"bpm\":" + String(state.bpm) + ",";
     json += "\"trPlay\":" + String(state.trPlay ? 1 : 0) + ",";
     json += "\"ledMode\":\"" + state.ledMode + "\",";
+    json += "\"engine\":\"" + state.engine + "\",";
     json += "\"wifiConnected\":" + String(connected ? "true" : "false") + ",";
     json += "\"wifiSsid\":\"" + jsonEscape(connected ? WiFi.SSID() : state.staSsid) + "\",";
     json += "\"wifiIp\":\"" + (connected ? WiFi.localIP().toString() : String("")) + "\",";
@@ -174,6 +176,10 @@ void handleSet() {
     if (server.hasArg("ledMode")) {
         state.ledMode = server.arg("ledMode");
         Serial.printf("[WEB] LED mode -> %s\n", state.ledMode.c_str());
+    }
+    if (server.hasArg("engine")) {
+        state.engine = server.arg("engine");
+        Serial.printf("[WEB] Moteur -> %s\n", state.engine.c_str());
     }
     if (server.hasArg("octave")) {
         state.octave = constrain(server.arg("octave").toInt(), -2, 2);
