@@ -31,11 +31,12 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(
   .btn.on{background:var(--gold);color:#131417;border-color:var(--gold2)}
   .btn.acc{background:var(--acc);color:#fff;border-color:var(--acc)}
   .kbd-box{background:#0e0f12;border:1px solid var(--bdr);border-radius:12px;padding:10px}
-  .kbd-title{font-size:.78rem;color:var(--mut);margin-bottom:8px;display:flex;justify-content:space-between}
-  .kbd{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}
-  .key{height:52px;border-radius:5px;border:1px solid #96771c;background:linear-gradient(180deg,var(--gold2),var(--gold) 70%,#a8841e);color:#1a1505;font-weight:800;font-size:.75rem;display:flex;align-items:flex-end;justify-content:center;padding-bottom:5px;cursor:pointer;user-select:none}
-  .key.sharp{background:linear-gradient(180deg,#3a3d47,#1c1e24);color:var(--gold2);border-color:var(--gold)}
-  .key:active,.key.hit{transform:translateY(2px);filter:brightness(1.25)}
+  .kbd-title{font-size:.78rem;color:var(--mut);margin-bottom:6px;display:flex;justify-content:space-between}
+  .kbd-svg{width:100%;height:auto;display:block;border-radius:6px;touch-action:none;user-select:none}
+  .kpad{cursor:pointer;transition:filter .08s}
+  .kpad:hover{filter:brightness(1.12)}
+  .kpad.hit{fill:#fff3b0!important;filter:brightness(1.25)}
+  .klbl{font-family:system-ui,sans-serif;font-weight:700;fill:#d8dce4;pointer-events:none;user-select:none}
   .seq-row{display:grid;grid-template-columns:56px repeat(8,1fr);gap:4px;align-items:center;margin-bottom:6px}
   .seq-lbl{font-size:.75rem;font-weight:700;color:var(--gold2)}
   .step{height:28px;border-radius:4px;border:1px solid var(--bdr);background:#181a20;cursor:pointer}
@@ -124,13 +125,44 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(
   </div>
 
   <div class="kbd-box">
-    <div class="kbd-title"><span>Clavier virtuel de test (20 touches · flash LED RGB)</span><span id="lastNote">—</span></div>
-    <div class="kbd" id="kbd"></div>
+    <div class="kbd-title"><span>Clavier Stylophone 20 touches (cliquable · flash LED RGB)</span><span id="lastNote">—</span></div>
+    <svg id="kbdSvg" class="kbd-svg" viewBox="8 8 141 44" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="gNat" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#e7d294"/><stop offset="100%" stop-color="#c3a455"/></linearGradient>
+        <linearGradient id="gShp" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f3e2ae"/><stop offset="100%" stop-color="#d4b86a"/></linearGradient>
+      </defs>
+      <polygon points="12,24.5 20.5,16 136.5,16 145,24.5 145,44 12,44" fill="#15161a" stroke="#2f323b" stroke-width="0.4"/>
+      <g id="kbdPads">
+        <polygon class="kpad" data-i="0" data-n="1 (A)" points="12,44 12,24.5 20.5,16 20.63,16 20.63,28.07 22.80,30.13 25.88,30.13 25.88,44" fill="url(#gNat)" stroke="#232018" stroke-width="0.35"/>
+        <polygon class="kpad" data-i="2" data-n="2 (B)" points="26.13,44 26.13,30.13 29.20,30.13 31.38,28.07 31.38,16 36.38,16 36.38,44" fill="url(#gNat)" stroke="#232018" stroke-width="0.35"/>
+        <polygon class="kpad" data-i="3" data-n="3 (C)" points="36.63,44 36.63,16 41.63,16 41.63,28.07 43.80,30.13 46.88,30.13 46.88,44" fill="url(#gNat)" stroke="#232018" stroke-width="0.35"/>
+        <polygon class="kpad" data-i="5" data-n="4 (D)" points="47.13,44 47.13,30.13 50.20,30.13 52.25,28.25 54.30,30.13 57.38,30.13 57.38,44" fill="url(#gNat)" stroke="#232018" stroke-width="0.35"/>
+        <polygon class="kpad" data-i="7" data-n="5 (E)" points="57.63,44 57.63,30.13 60.70,30.13 62.88,28.07 62.88,16 67.88,16 67.88,44" fill="url(#gNat)" stroke="#232018" stroke-width="0.35"/>
+        <polygon class="kpad" data-i="8" data-n="6 (F)" points="68.13,44 68.13,16 73.13,16 73.13,28.07 75.30,30.13 78.38,30.13 78.38,44" fill="url(#gNat)" stroke="#232018" stroke-width="0.35"/>
+        <polygon class="kpad" data-i="10" data-n="7 (G)" points="78.63,44 78.63,30.13 81.70,30.13 83.75,28.25 85.80,30.13 88.88,30.13 88.88,44" fill="url(#gNat)" stroke="#232018" stroke-width="0.35"/>
+        <polygon class="kpad" data-i="12" data-n="8 (A2)" points="89.13,44 89.13,30.13 92.20,30.13 94.25,28.25 96.30,30.13 99.38,30.13 99.38,44" fill="url(#gNat)" stroke="#232018" stroke-width="0.35"/>
+        <polygon class="kpad" data-i="14" data-n="9 (B2)" points="99.63,44 99.63,30.13 102.70,30.13 104.88,28.07 104.88,16 109.88,16 109.88,44" fill="url(#gNat)" stroke="#232018" stroke-width="0.35"/>
+        <polygon class="kpad" data-i="15" data-n="10 (C2)" points="110.13,44 110.13,16 115.13,16 115.13,28.07 117.30,30.13 120.38,30.13 120.38,44" fill="url(#gNat)" stroke="#232018" stroke-width="0.35"/>
+        <polygon class="kpad" data-i="17" data-n="11 (D2)" points="120.63,44 120.63,30.13 123.70,30.13 125.75,28.25 127.80,30.13 130.88,30.13 130.88,44" fill="url(#gNat)" stroke="#232018" stroke-width="0.35"/>
+        <polygon class="kpad" data-i="19" data-n="12 (E2)" points="131.13,44 131.13,30.13 134.20,30.13 136.38,28.07 136.38,16 136.5,16 145,24.5 145,44" fill="url(#gNat)" stroke="#232018" stroke-width="0.35"/>
+        <polygon class="kpad" data-i="1" data-n="1.5 (A#)" points="20.88,16 31.13,16 31.13,27.88 29.13,29.88 22.88,29.88 20.88,27.88" fill="url(#gShp)" stroke="#232018" stroke-width="0.35"/>
+        <polygon class="kpad" data-i="4" data-n="3.5 (C#)" points="41.88,16 52.13,16 52.13,27.88 50.13,29.88 43.88,29.88 41.88,27.88" fill="url(#gShp)" stroke="#232018" stroke-width="0.35"/>
+        <polygon class="kpad" data-i="6" data-n="4.5 (D#)" points="52.38,16 62.63,16 62.63,27.88 60.63,29.88 54.38,29.88 52.38,27.88" fill="url(#gShp)" stroke="#232018" stroke-width="0.35"/>
+        <polygon class="kpad" data-i="9" data-n="6.5 (F#)" points="73.38,16 83.63,16 83.63,27.88 81.63,29.88 75.38,29.88 73.38,27.88" fill="url(#gShp)" stroke="#232018" stroke-width="0.35"/>
+        <polygon class="kpad" data-i="11" data-n="7.5 (G#)" points="83.88,16 94.13,16 94.13,27.88 92.13,29.88 85.88,29.88 83.88,27.88" fill="url(#gShp)" stroke="#232018" stroke-width="0.35"/>
+        <polygon class="kpad" data-i="13" data-n="8.5 (A#2)" points="94.38,16 104.63,16 104.63,27.88 102.63,29.88 96.38,29.88 94.38,27.88" fill="url(#gShp)" stroke="#232018" stroke-width="0.35"/>
+        <polygon class="kpad" data-i="16" data-n="10.5 (C#2)" points="115.38,16 125.63,16 125.63,27.88 123.63,29.88 117.38,29.88 115.38,27.88" fill="url(#gShp)" stroke="#232018" stroke-width="0.35"/>
+        <polygon class="kpad" data-i="18" data-n="11.5 (D#2)" points="125.88,16 136.13,16 136.13,27.88 134.13,29.88 127.88,29.88 125.88,27.88" fill="url(#gShp)" stroke="#232018" stroke-width="0.35"/>
+      </g>
+      <g class="klbl" font-size="3.2" text-anchor="middle">
+        <text x="19.5" y="49">1</text><text x="31.25" y="49">2</text><text x="41.75" y="49">3</text><text x="52.25" y="49">4</text><text x="62.75" y="49">5</text><text x="73.25" y="49">6</text><text x="83.75" y="49">7</text><text x="94.25" y="49">8</text><text x="104.75" y="49">9</text><text x="115.25" y="49">10</text><text x="125.75" y="49">11</text><text x="137.5" y="49">12</text>
+        <text x="26" y="13.2">1.5</text><text x="47" y="13.2">3.5</text><text x="57.5" y="13.2">4.5</text><text x="78.5" y="13.2">6.5</text><text x="89" y="13.2">7.5</text><text x="99.5" y="13.2">8.5</text><text x="120.5" y="13.2">10.5</text><text x="131" y="13.2">11.5</text>
+      </g>
+    </svg>
   </div>
 </div>
 
 <script>
-const notes=["A","A#","B","C","C#","D","D#","E","F","F#","G","G#","A2","A#2","B2","C2","C#2","D2","D#2","E2"];
 let st={octave:0,wave:0,ledMode:"blink",trPlay:0};
 
 function api(q){fetch("/api/set?"+q,{method:"POST"}).catch(()=>{});}
@@ -161,18 +193,15 @@ function toggleTr(){
   api('trPlay='+st.trPlay);
 }
 
-// Build 20-key test keyboard
-const kbd=document.getElementById('kbd');
-notes.forEach((n,i)=>{
-  const d=document.createElement('div');
-  d.className='key'+(n.includes('#')?' sharp':'');
-  d.textContent=n;
-  d.onclick=()=>{
-    document.getElementById('lastNote').textContent='Note: '+n+' (oct '+st.octave+')';
-    d.classList.add('hit');setTimeout(()=>d.classList.remove('hit'),160);
-    api('note='+i);
-  };
-  kbd.appendChild(d);
+// Interactive Stylophone SVG keyboard (click + touch)
+document.querySelectorAll('#kbdPads .kpad').forEach(p=>{
+  p.addEventListener('pointerdown',e=>{
+    e.preventDefault();
+    const idx=p.getAttribute('data-i'), name=p.getAttribute('data-n');
+    document.getElementById('lastNote').textContent='Touche '+name+' · oct '+st.octave;
+    p.classList.add('hit');setTimeout(()=>p.classList.remove('hit'),180);
+    api('note='+idx);
+  });
 });
 
 // Build mini 8-step preview grid for TR-808 UI

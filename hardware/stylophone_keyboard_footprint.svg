@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="157.00mm" height="62.00mm"
+     viewBox="0 0 157.00 62.00">
+  <rect x="0" y="0" width="157.00" height="62.00" fill="#f7f7f5"/>
+  <!-- Cadre noir de découpe façade autour du clavier -->
+  <polygon points="12.000,24.500 20.500,16.000 136.500,16.000 145.000,24.500 145.000,44.000 12.000,44.000"
+           fill="#1a1a1d" stroke="#111" stroke-width="0.4"/>
+  <g id="copper_pads_ENIG">
+    <polygon id="KEY_NAT_1" data-note="A" points="12.000,44.000 12.000,24.500 20.500,16.000 20.625,16.000 20.625,28.073 22.802,30.125 25.875,30.125 25.875,44.000" fill="#d8c38a" stroke="#6e5a24" stroke-width="0.18"/>
+    <polygon id="KEY_NAT_2" data-note="B" points="26.125,44.000 26.125,30.125 29.198,30.125 31.375,28.073 31.375,16.000 36.375,16.000 36.375,44.000" fill="#d8c38a" stroke="#6e5a24" stroke-width="0.18"/>
+    <polygon id="KEY_NAT_3" data-note="C" points="36.625,44.000 36.625,16.000 41.625,16.000 41.625,28.073 43.802,30.125 46.875,30.125 46.875,44.000" fill="#d8c38a" stroke="#6e5a24" stroke-width="0.18"/>
+    <polygon id="KEY_NAT_4" data-note="D" points="47.125,44.000 47.125,30.125 50.198,30.125 52.250,28.250 54.302,30.125 57.375,30.125 57.375,44.000" fill="#d8c38a" stroke="#6e5a24" stroke-width="0.18"/>
+    <polygon id="KEY_NAT_5" data-note="E" points="57.625,44.000 57.625,30.125 60.698,30.125 62.875,28.073 62.875,16.000 67.875,16.000 67.875,44.000" fill="#d8c38a" stroke="#6e5a24" stroke-width="0.18"/>
+    <polygon id="KEY_NAT_6" data-note="F" points="68.125,44.000 68.125,16.000 73.125,16.000 73.125,28.073 75.302,30.125 78.375,30.125 78.375,44.000" fill="#d8c38a" stroke="#6e5a24" stroke-width="0.18"/>
+    <polygon id="KEY_NAT_7" data-note="G" points="78.625,44.000 78.625,30.125 81.698,30.125 83.750,28.250 85.802,30.125 88.875,30.125 88.875,44.000" fill="#d8c38a" stroke="#6e5a24" stroke-width="0.18"/>
+    <polygon id="KEY_NAT_8" data-note="A2" points="89.125,44.000 89.125,30.125 92.198,30.125 94.250,28.250 96.302,30.125 99.375,30.125 99.375,44.000" fill="#d8c38a" stroke="#6e5a24" stroke-width="0.18"/>
+    <polygon id="KEY_NAT_9" data-note="B2" points="99.625,44.000 99.625,30.125 102.698,30.125 104.875,28.073 104.875,16.000 109.875,16.000 109.875,44.000" fill="#d8c38a" stroke="#6e5a24" stroke-width="0.18"/>
+    <polygon id="KEY_NAT_10" data-note="C2" points="110.125,44.000 110.125,16.000 115.125,16.000 115.125,28.073 117.302,30.125 120.375,30.125 120.375,44.000" fill="#d8c38a" stroke="#6e5a24" stroke-width="0.18"/>
+    <polygon id="KEY_NAT_11" data-note="D2" points="120.625,44.000 120.625,30.125 123.698,30.125 125.750,28.250 127.802,30.125 130.875,30.125 130.875,44.000" fill="#d8c38a" stroke="#6e5a24" stroke-width="0.18"/>
+    <polygon id="KEY_NAT_12" data-note="E2" points="131.125,44.000 131.125,30.125 134.198,30.125 136.375,28.073 136.375,16.000 136.500,16.000 145.000,24.500 145.000,44.000" fill="#d8c38a" stroke="#6e5a24" stroke-width="0.18"/>
+    <polygon id="KEY_SHARP_1_5" data-note="A#" points="20.875,16.000 31.125,16.000 31.125,27.875 29.125,29.875 22.875,29.875 20.875,27.875" fill="#e6d39c" stroke="#6e5a24" stroke-width="0.18"/>
+    <polygon id="KEY_SHARP_3_5" data-note="C#" points="41.875,16.000 52.125,16.000 52.125,27.875 50.125,29.875 43.875,29.875 41.875,27.875" fill="#e6d39c" stroke="#6e5a24" stroke-width="0.18"/>
+    <polygon id="KEY_SHARP_4_5" data-note="D#" points="52.375,16.000 62.625,16.000 62.625,27.875 60.625,29.875 54.375,29.875 52.375,27.875" fill="#e6d39c" stroke="#6e5a24" stroke-width="0.18"/>
+    <polygon id="KEY_SHARP_6_5" data-note="F#" points="73.375,16.000 83.625,16.000 83.625,27.875 81.625,29.875 75.375,29.875 73.375,27.875" fill="#e6d39c" stroke="#6e5a24" stroke-width="0.18"/>
+    <polygon id="KEY_SHARP_7_5" data-note="G#" points="83.875,16.000 94.125,16.000 94.125,27.875 92.125,29.875 85.875,29.875 83.875,27.875" fill="#e6d39c" stroke="#6e5a24" stroke-width="0.18"/>
+    <polygon id="KEY_SHARP_8_5" data-note="A#2" points="94.375,16.000 104.625,16.000 104.625,27.875 102.625,29.875 96.375,29.875 94.375,27.875" fill="#e6d39c" stroke="#6e5a24" stroke-width="0.18"/>
+    <polygon id="KEY_SHARP_10_5" data-note="C#2" points="115.375,16.000 125.625,16.000 125.625,27.875 123.625,29.875 117.375,29.875 115.375,27.875" fill="#e6d39c" stroke="#6e5a24" stroke-width="0.18"/>
+    <polygon id="KEY_SHARP_11_5" data-note="D#2" points="125.875,16.000 136.125,16.000 136.125,27.875 134.125,29.875 127.875,29.875 125.875,27.875" fill="#e6d39c" stroke="#6e5a24" stroke-width="0.18"/>
+  </g>
+  <g id="silkscreen_labels">
+    <text x="19.52" y="49.50" text-anchor="middle" font-family="Arial, sans-serif" font-size="3.6" font-weight="bold" fill="#222">1</text>
+    <text x="19.52" y="53.80" text-anchor="middle" font-family="Arial, sans-serif" font-size="2.5" fill="#666">A</text>
+    <text x="31.25" y="49.50" text-anchor="middle" font-family="Arial, sans-serif" font-size="3.6" font-weight="bold" fill="#222">2</text>
+    <text x="31.25" y="53.80" text-anchor="middle" font-family="Arial, sans-serif" font-size="2.5" fill="#666">B</text>
+    <text x="41.75" y="49.50" text-anchor="middle" font-family="Arial, sans-serif" font-size="3.6" font-weight="bold" fill="#222">3</text>
+    <text x="41.75" y="53.80" text-anchor="middle" font-family="Arial, sans-serif" font-size="2.5" fill="#666">C</text>
+    <text x="52.25" y="49.50" text-anchor="middle" font-family="Arial, sans-serif" font-size="3.6" font-weight="bold" fill="#222">4</text>
+    <text x="52.25" y="53.80" text-anchor="middle" font-family="Arial, sans-serif" font-size="2.5" fill="#666">D</text>
+    <text x="62.75" y="49.50" text-anchor="middle" font-family="Arial, sans-serif" font-size="3.6" font-weight="bold" fill="#222">5</text>
+    <text x="62.75" y="53.80" text-anchor="middle" font-family="Arial, sans-serif" font-size="2.5" fill="#666">E</text>
+    <text x="73.25" y="49.50" text-anchor="middle" font-family="Arial, sans-serif" font-size="3.6" font-weight="bold" fill="#222">6</text>
+    <text x="73.25" y="53.80" text-anchor="middle" font-family="Arial, sans-serif" font-size="2.5" fill="#666">F</text>
+    <text x="83.75" y="49.50" text-anchor="middle" font-family="Arial, sans-serif" font-size="3.6" font-weight="bold" fill="#222">7</text>
+    <text x="83.75" y="53.80" text-anchor="middle" font-family="Arial, sans-serif" font-size="2.5" fill="#666">G</text>
+    <text x="94.25" y="49.50" text-anchor="middle" font-family="Arial, sans-serif" font-size="3.6" font-weight="bold" fill="#222">8</text>
+    <text x="94.25" y="53.80" text-anchor="middle" font-family="Arial, sans-serif" font-size="2.5" fill="#666">A2</text>
+    <text x="104.75" y="49.50" text-anchor="middle" font-family="Arial, sans-serif" font-size="3.6" font-weight="bold" fill="#222">9</text>
+    <text x="104.75" y="53.80" text-anchor="middle" font-family="Arial, sans-serif" font-size="2.5" fill="#666">B2</text>
+    <text x="115.25" y="49.50" text-anchor="middle" font-family="Arial, sans-serif" font-size="3.6" font-weight="bold" fill="#222">10</text>
+    <text x="115.25" y="53.80" text-anchor="middle" font-family="Arial, sans-serif" font-size="2.5" fill="#666">C2</text>
+    <text x="125.75" y="49.50" text-anchor="middle" font-family="Arial, sans-serif" font-size="3.6" font-weight="bold" fill="#222">11</text>
+    <text x="125.75" y="53.80" text-anchor="middle" font-family="Arial, sans-serif" font-size="2.5" fill="#666">D2</text>
+    <text x="137.47" y="49.50" text-anchor="middle" font-family="Arial, sans-serif" font-size="3.6" font-weight="bold" fill="#222">12</text>
+    <text x="137.47" y="53.80" text-anchor="middle" font-family="Arial, sans-serif" font-size="2.5" fill="#666">E2</text>
+    <text x="26.00" y="12.80" text-anchor="middle" font-family="Arial, sans-serif" font-size="3.4" font-weight="bold" fill="#222">1.5</text>
+    <text x="26.00" y="8.60" text-anchor="middle" font-family="Arial, sans-serif" font-size="2.4" fill="#666">A#</text>
+    <text x="47.00" y="12.80" text-anchor="middle" font-family="Arial, sans-serif" font-size="3.4" font-weight="bold" fill="#222">3.5</text>
+    <text x="47.00" y="8.60" text-anchor="middle" font-family="Arial, sans-serif" font-size="2.4" fill="#666">C#</text>
+    <text x="57.50" y="12.80" text-anchor="middle" font-family="Arial, sans-serif" font-size="3.4" font-weight="bold" fill="#222">4.5</text>
+    <text x="57.50" y="8.60" text-anchor="middle" font-family="Arial, sans-serif" font-size="2.4" fill="#666">D#</text>
+    <text x="78.50" y="12.80" text-anchor="middle" font-family="Arial, sans-serif" font-size="3.4" font-weight="bold" fill="#222">6.5</text>
+    <text x="78.50" y="8.60" text-anchor="middle" font-family="Arial, sans-serif" font-size="2.4" fill="#666">F#</text>
+    <text x="89.00" y="12.80" text-anchor="middle" font-family="Arial, sans-serif" font-size="3.4" font-weight="bold" fill="#222">7.5</text>
+    <text x="89.00" y="8.60" text-anchor="middle" font-family="Arial, sans-serif" font-size="2.4" fill="#666">G#</text>
+    <text x="99.50" y="12.80" text-anchor="middle" font-family="Arial, sans-serif" font-size="3.4" font-weight="bold" fill="#222">8.5</text>
+    <text x="99.50" y="8.60" text-anchor="middle" font-family="Arial, sans-serif" font-size="2.4" fill="#666">A#2</text>
+    <text x="120.50" y="12.80" text-anchor="middle" font-family="Arial, sans-serif" font-size="3.4" font-weight="bold" fill="#222">10.5</text>
+    <text x="120.50" y="8.60" text-anchor="middle" font-family="Arial, sans-serif" font-size="2.4" fill="#666">C#2</text>
+    <text x="131.00" y="12.80" text-anchor="middle" font-family="Arial, sans-serif" font-size="3.4" font-weight="bold" fill="#222">11.5</text>
+    <text x="131.00" y="8.60" text-anchor="middle" font-family="Arial, sans-serif" font-size="2.4" fill="#666">D#2</text>
+  </g>
+  <g id="dimensions">
+    <line x1="12.00" y1="57.50" x2="145.00" y2="57.50" stroke="#0066cc" stroke-width="0.25"/>
+    <text x="78.50" y="60.80" text-anchor="middle" font-family="Arial, sans-serif" font-size="2.8" fill="#0066cc">Largeur clavier cuivre : 133.0 mm · Hauteur : 28.0 mm · Pas : 10.5 mm · Gap : 0.25 mm (ENIG)</text>
+    <text x="78.50" y="4.2" text-anchor="middle" font-family="Arial, sans-serif" font-size="3.2" font-weight="bold" fill="#111">Stylophone ESP32-S3 — Footprint Clavier 20 Touches (Échelle 1:1 mm)</text>
+  </g>
+</svg>
