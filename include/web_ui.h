@@ -17,8 +17,10 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(
   .brand{font-weight:800;letter-spacing:.06em;font-size:1.15rem;color:var(--gold2)}
   .status{font-size:.82rem;color:var(--mut);display:flex;align-items:center;gap:8px}
   .dot{width:10px;height:10px;border-radius:50%;background:var(--gold);box-shadow:0 0 8px var(--gold)}
-  .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px}
-  .tab{background:var(--panel);border:1px solid var(--bdr);color:var(--mut);padding:10px;border-radius:9px;font-weight:700;cursor:pointer;text-align:center}
+  .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px}
+  .tab{background:var(--panel);border:1px solid var(--bdr);color:var(--mut);padding:9px 4px;border-radius:9px;font-weight:700;cursor:pointer;text-align:center;font-size:.86rem}
+  input[type=text],input[type=password],select{width:100%;background:#131417;color:var(--txt);border:1px solid var(--bdr);border-radius:7px;padding:8px;font-size:.9rem;margin-bottom:8px}
+  a{color:var(--gold2)}
   .tab.active{background:linear-gradient(135deg,var(--gold2),var(--gold));color:#131417;border-color:var(--gold2)}
   .pane{display:none;background:var(--panel);border:1px solid var(--bdr);border-radius:12px;padding:14px;margin-bottom:12px}
   .pane.active{display:block}
@@ -54,6 +56,7 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(
     <div class="tab active" onclick="showTab('stylo',this)">Stylophone</div>
     <div class="tab" onclick="showTab('moog',this)">Minimoog</div>
     <div class="tab" onclick="showTab('tr808',this)">TR-808</div>
+    <div class="tab" onclick="showTab('wifi',this)">Wi-Fi</div>
   </div>
 
   <div id="stylo" class="pane active">
@@ -122,6 +125,27 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(
       </div>
     </div>
     <div id="seq"></div>
+  </div>
+
+  <div id="wifi" class="pane">
+    <div class="row">
+      <div class="ctrl">
+        <label><span>Statut Wi-Fi domestique</span><span id="wStat">Non connecté</span></label>
+        <div id="wInfo" style="font-size:.86rem;color:var(--mut);margin-bottom:8px">Connecté en mode AP (192.168.4.1)</div>
+        <div class="btns">
+          <button class="btn" onclick="scanWifi()">Scanner Wi-Fi</button>
+          <button class="btn" onclick="refreshState()">Rafraîchir</button>
+          <button class="btn" onclick="forgetWifi()">Oublier</button>
+        </div>
+      </div>
+      <div class="ctrl">
+        <label><span>Connexion à ton Wi-Fi (stylophone.local)</span><span>NVS</span></label>
+        <select id="wList" onchange="if(this.value)document.getElementById('wSsid').value=this.value"><option value="">— Cliquer sur Scanner Wi-Fi —</option></select>
+        <input type="text" id="wSsid" placeholder="Nom du réseau Wi-Fi (SSID)">
+        <input type="password" id="wPass" placeholder="Mot de passe Wi-Fi">
+        <button class="btn on" style="width:100%" onclick="saveWifi()">Connecter &amp; Sauvegarder</button>
+      </div>
+    </div>
   </div>
 
   <div class="kbd-box">
@@ -217,10 +241,44 @@ const seq=document.getElementById('seq');
   seq.appendChild(r);
 });
 
-fetch('/api/state').then(r=>r.json()).then(d=>{
-  if(d.ledMode) setLed(d.ledMode);
-  if(typeof d.octave==='number') setOct(d.octave);
-}).catch(()=>{});
+function refreshState(){
+  fetch('/api/state').then(r=>r.json()).then(d=>{
+    if(d.ledMode) setLed(d.ledMode);
+    if(typeof d.octave==='number') setOct(d.octave);
+    const stEl=document.getElementById('stTxt'), ws=document.getElementById('wStat'), wi=document.getElementById('wInfo');
+    if(d.wifiConnected){
+      stEl.innerHTML='Wi-Fi OK · <a href="'+d.mdns+'">stylophone.local</a>';
+      ws.textContent='Connecté';
+      wi.innerHTML='Réseau : <b>'+d.wifiSsid+'</b><br>IP : <b>'+d.wifiIp+'</b><br>Adresse : <a href="'+d.mdns+'">'+d.mdns+'</a>';
+    } else {
+      stEl.textContent='AP (192.168.4.1)';
+      ws.textContent='Non connecté';
+      wi.textContent=d.wifiSsid ? ('En attente de connexion à '+d.wifiSsid+'...') : 'Aucun réseau enregistré (mode AP seul)';
+    }
+  }).catch(()=>{});
+}
+function scanWifi(){
+  const sel=document.getElementById('wList');
+  sel.innerHTML='<option>Scan en cours...</option>';
+  fetch('/api/wifi/scan').then(r=>r.json()).then(list=>{
+    sel.innerHTML='<option value="">— Choisir un réseau ('+list.length+') —</option>';
+    list.forEach(n=>{
+      const o=document.createElement('option');o.value=n.ssid;o.textContent=n.ssid+' ('+n.rssi+' dBm)';
+      sel.appendChild(o);
+    });
+  }).catch(()=>{sel.innerHTML='<option>Erreur de scan</option>';});
+}
+function saveWifi(){
+  const ssid=document.getElementById('wSsid').value.trim(), pass=document.getElementById('wPass').value;
+  if(!ssid){alert('Entre ou choisis un SSID');return;}
+  const body='ssid='+encodeURIComponent(ssid)+'&pass='+encodeURIComponent(pass);
+  fetch('/api/wifi/save',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body})
+    .then(()=>{document.getElementById('wStat').textContent='Connexion...';setTimeout(refreshState,4000);});
+}
+function forgetWifi(){
+  fetch('/api/wifi/forget',{method:'POST'}).then(()=>setTimeout(refreshState,500));
+}
+refreshState();
 </script>
 </body>
 </html>
