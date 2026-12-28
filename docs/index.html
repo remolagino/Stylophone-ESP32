@@ -70,6 +70,39 @@
       font-size: 1.05rem;
     }
 
+    .cta-row {
+      display: flex;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      margin-top: 1.15rem;
+    }
+
+    .cta-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.65rem 1.2rem;
+      border-radius: 999px;
+      font-weight: 800;
+      font-size: 0.95rem;
+      text-decoration: none;
+      background: linear-gradient(135deg, var(--gold-soft), var(--gold));
+      color: #14120e;
+      box-shadow: 0 6px 20px rgba(212, 175, 55, 0.35);
+      transition: transform 0.12s ease;
+    }
+
+    .cta-btn:hover {
+      transform: translateY(-1px);
+    }
+
+    .cta-sec {
+      background: var(--panel-light);
+      color: var(--text);
+      border: 1px solid var(--border);
+      box-shadow: none;
+    }
+
     /* Visuel SVG fidèle du clavier Stylophone 20 touches */
     .keyboard-strip {
       margin-top: 1.5rem;
@@ -195,9 +228,14 @@
       <h1>Stylophone Moderne</h1>
       <p class="subtitle">
         Le charme rétro du Stylophone original (stylet métallique sur clavier PCB doré),
-        propulsé par un <strong>Waveshare ESP32-S3-Zero</strong> avec synthèse <strong>Minimoog</strong>,
-        boîte à rythmes <strong>TR-808</strong> et interface web embarquée.
+        propulsé par un <strong>Waveshare ESP32-S3-Zero</strong> avec émulations
+        <strong>Minimoog Model D</strong>, <strong>Juno-106</strong>, <strong>ARP Odyssey</strong>,
+        <strong>TB-303</strong>, <strong>TR-808 / TR-909</strong>, <strong>Arpéggiateur</strong> et interface web embarquée.
       </p>
+      <div class="cta-row">
+        <a class="cta-btn" href="./studio.html">🎹 Ouvrir le Studio WebAudio en direct</a>
+        <a class="cta-btn cta-sec" href="https://github.com/remolagino/Stylophone-ESP32">📦 Code source &amp; Hardware sur GitHub</a>
+      </div>
       <div class="keyboard-strip" aria-label="Clavier Stylophone 20 touches">
         <svg viewBox="8 8 141 44" xmlns="http://www.w3.org/2000/svg">
           <defs>
