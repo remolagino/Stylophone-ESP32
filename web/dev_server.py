@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Local dev server for Stylophone Web UI (mocks ESP32 API endpoints)."""
 import json
-from http.server import HTTPServer, BaseHTTPRequestHandler
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
@@ -24,11 +24,16 @@ STATE = {
 
 class Handler(BaseHTTPRequestHandler):
     def _send(self, code: int, ctype: str, body: bytes):
-        self.send_response(code)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Connection", "close")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def do_GET(self):
         p = urlparse(self.path).path
@@ -53,7 +58,7 @@ class Handler(BaseHTTPRequestHandler):
             for k, vals in qs.items():
                 v = vals[0]
                 STATE[k] = int(v) if v.lstrip("-").isdigit() else v
-            print("[MOCK ESP32] /api/set", {k: v[0] for k, v in qs.items()})
+            print("[MOCK ESP32] /api/set", {k: v[0] for k, v in qs.items()}, flush=True)
             self._send(200, "text/plain", b"OK")
         elif parsed.path in ("/api/wifi/save", "/api/wifi/forget"):
             self._send(200, "text/plain", b"OK")
@@ -64,7 +69,12 @@ class Handler(BaseHTTPRequestHandler):
         pass  # Keep console clean
 
 
+class DevServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
 if __name__ == "__main__":
     port = 8080
-    print(f"Stylophone Web UI dev server -> http://localhost:{port}/")
-    HTTPServer(("0.0.0.0", port), Handler).serve_forever()
+    print(f"Stylophone Web UI dev server -> http://localhost:{port}/", flush=True)
+    DevServer(("0.0.0.0", port), Handler).serve_forever()

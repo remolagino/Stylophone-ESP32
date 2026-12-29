@@ -20,6 +20,9 @@ Ce document consolide les choix techniques retenus pour le projet.
   * 2 entrées pour le switch 3 positions (ON-OFF-ON) de forme d'onde / presets.
   * 2 entrées pour les petits boutons **`OCT-`** et **`OCT+`** (changement d'octave de -2 à +2, appui simultané = retour octave centrale).
 * **Stylet :** Pointe arrondie en laiton reliée à `GND` (via résistance série 100 Ω), câble souple ~25–30 cm, logement encastré prévu dans le boîtier 3D.
+* **Gestion Gate / Pitch CV (Legato Single-Trigger) :**
+  * **Glissando sans soulever le stylet :** seul le **Pitch CV** (+ Glide/Portamento et suivi clavier du filtre) est mis à jour — **aucune nouvelle Gate** n'est relancée (les enveloppes ADS/ADSR en cours continuent sans redéclenchement, comme sur un vrai Minimoog).
+  * **Pont anti-coupure entre deux touches (matériel) :** le scanner `74HC165` applique une fenêtre de maintien de Gate d'environ **15–25 ms** lorsqu'aucune touche n'est détectée, afin que le passage de la pointe du stylet sur l'interstice isolant de `0,25 mm` entre deux touches dorées ne coupe pas la Gate. La Gate ne retombe (`Release`) que lorsqu'on soulève réellement le stylet (> 25 ms).
 
 ---
 
@@ -35,9 +38,10 @@ Ce document consolide les choix techniques retenus pour le projet.
 ## 4. Commandes physiques, Synthèse & Connectivité
 * **Façade épurée (mode stand-alone) :**
   * Switch à glissière 3 positions (forme d'onde / presets favoris).
-  * Petit potentiomètre **Vibrato** (sur ADC1, 0 = off).
+  * **Mod Wheel** (remplace le potard Vibrato classique) : potentiomètre linéaire 10 kΩ avec molette crantée imprimée en 3D (reste en position quand on lâche le pouce). Destination par défaut intelligente selon le moteur (et assignable depuis l'interface web) : *Vibrato* sur Stylophone, *Mod Depth* sur Minimoog, *PWM Manuel* (quand `PWM: MAN`) ou *VCF/LFO* sur Juno, *VCF/Sync Sweep* sur ARP Odyssey.
+  * **Pitch Bend** : mini joystick plat type **PSP-1000/2000** (~19 × 19 × 5 mm, retour au centre par ressort intégré) sous le pouce gauche (axe X = Pitch Bend ±2 / ±12 demi-tons avec calibration zéro + deadzone ±3 % ; axe Y bonus exploitable en ouverture Cutoff / *aftertouch* momentané).
   * 2 petits boutons poussoirs **`OCT-`** et **`OCT+`** (avec retour visuel discret possible via la LED RGB du Waveshare).
-  * *(Optionnel)* 1 mini bouton Play/Stop TR-808 / Wi-Fi ON-OFF sur GPIO dédié.
+  * *(Optionnel)* 1 mini bouton Play/Stop TR-808 / Wi-Fi ON-OFF sur GPIO dédié (`GPIO11`).
 * **Tranche / côté :** Interrupteur Power ON/OFF, molette/potentiomètre Volume (10 kΩ log), prise Jack 3,5 mm à coupure, port USB-C.
 * **Moteurs audio (Core 1 à 44,1 kHz) :**
   * Mode **Stylophone** classique + réverbe/délai.

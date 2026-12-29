@@ -20,10 +20,14 @@ constexpr int PIN_I2S_BCK  = 7;
 constexpr int PIN_I2S_LRCK = 8;
 constexpr int PIN_I2S_DOUT = 9;
 
-// --- Commandes analogiques & boutons dédiés ---
-constexpr int PIN_POT_VIBRATO = 1;  // ADC1_CH0 : profondeur du vibrato (0 = off)
-constexpr int PIN_BTN_AUX     = 2;  // Optionnel : Play/Stop TR-808 (court) / Wi-Fi (long)
-constexpr int PIN_VBAT_SENSE  = 6;  // ADC1_CH5 : mesure tension batterie LiPo (pont diviseur)
+// --- Commandes analogiques & boutons dédiés (ADC1 obligatoire pour coexister avec le Wi-Fi) ---
+constexpr int PIN_MOD_WHEEL   = 1;   // ADC1_CH0 : Mod Wheel 10k lin (remplace le potard Vibrato)
+constexpr int PIN_PITCH_BEND  = 2;   // ADC1_CH1 : Pitch Bend X (mini joystick plat PSP-1000/2000)
+constexpr int PIN_VBAT_SENSE  = 6;   // ADC1_CH5 : mesure tension batterie LiPo (pont diviseur)
+constexpr int PIN_BTN_AUX     = 11;  // Optionnel : Play/Stop TR-808 (court) / Wi-Fi (long)
+// Note : si l'axe Y du joystick PSP est aussi câblé (ex. Aftertouch/Cutoff), il utilisera ADC1 (GPIO4/5, en décalant BT_PWR/LINK).
+// Alias de compatibilité firmware :
+constexpr int PIN_POT_VIBRATO = PIN_MOD_WHEEL;
 
 // --- Module Bluetooth A2DP optionnel (KCX_BT_EMITTER) ---
 constexpr int PIN_BT_TX   = 43;  // UART TX -> RX du KCX_BT_EMITTER

@@ -181,6 +181,9 @@ void handleSet() {
         state.engine = server.arg("engine");
         Serial.printf("[WEB] Moteur -> %s\n", state.engine.c_str());
     }
+    if (server.hasArg("trModel")) {
+        Serial.printf("[WEB] Drum Machine -> TR-%s\n", server.arg("trModel").c_str());
+    }
     if (server.hasArg("octave")) {
         state.octave = constrain(server.arg("octave").toInt(), -2, 2);
         Serial.printf("[WEB] Octave -> %d\n", state.octave);
@@ -297,10 +300,25 @@ void setup() {
     Serial.printf("AP actif : %s -> http://%s/\n", AP_SSID, AP_IP.toString().c_str());
 }
 
+void printNetworkInfo() {
+    Serial.println("--- Statut Réseau Stylophone S3 ---");
+    Serial.printf("AP  : %s -> http://%s/\n", AP_SSID, AP_IP.toString().c_str());
+    if (WiFi.status() == WL_CONNECTED) {
+        Serial.printf("STA : %s -> http://%s/ (ou http://%s.local/)\n",
+                      WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(), MDNS_HOST);
+    } else {
+        Serial.println("STA : Non connecté");
+    }
+}
+
 void loop() {
     dnsServer.processNextRequest();
     server.handleClient();
     startMdnsIfReady();
     updateLed();
+    if (Serial.available()) {
+        while (Serial.available()) Serial.read();
+        printNetworkInfo();
+    }
     delay(2);
 }
