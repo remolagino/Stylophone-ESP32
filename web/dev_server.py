@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Local dev server for Stylophone Web UI (mocks ESP32 API endpoints)."""
+"""Local dev server for Stylophone Web UI (mocks ESP32 API + Control Lock endpoints)."""
 import json
+import secrets
+import time
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
@@ -21,6 +23,23 @@ STATE = {
     "mdns": "http://stylophone.local",
 }
 
+AUTH = {
+    "ownerToken": "",
+    "masterPin": "1972",
+    "pairingUntil": 0.0,
+    "pinFailCount": 0,
+    "pinLockUntil": 0.0,
+}
+
+
+def is_pairing_active() -> bool:
+    return time.monotonic() < AUTH["pairingUntil"]
+
+
+def pairing_left() -> int:
+    rem = AUTH["pairingUntil"] - time.monotonic()
+    return max(0, int(rem + 0.999)) if rem > 0 else 0
+
 
 class Handler(BaseHTTPRequestHandler):
     def _send(self, code: int, ctype: str, body: bytes):
@@ -35,13 +54,45 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
+    def _read_form(self) -> dict:
+        qs = parse_qs(urlparse(self.path).query)
+        length = int(self.headers.get("Content-Length", "0") or "0")
+        if length > 0:
+            raw = self.rfile.read(min(length, 8192)).decode("utf-8", errors="ignore")
+            for k, v in parse_qs(raw).items():
+                qs[k] = v
+        return {k: v[0] for k, v in qs.items() if v}
+
+    def _is_owner(self) -> bool:
+        tok = (self.headers.get("X-Stylo-Token") or "").strip()
+        if not tok:
+            qs = parse_qs(urlparse(self.path).query)
+            tok = (qs.get("token", [""])[0]).strip()
+        return bool(AUTH["ownerToken"]) and secrets.compare_digest(tok, AUTH["ownerToken"])
+
+    def _require_owner(self) -> bool:
+        if self._is_owner():
+            return True
+        self._send(403, "application/json", b'{"ok":false,"error":"guest_mode"}')
+        return False
+
     def do_GET(self):
         p = urlparse(self.path).path
         if p in ("/", "/index.html"):
             self._send(200, "text/html; charset=utf-8", HTML_PATH.read_bytes())
         elif p == "/api/state":
-            self._send(200, "application/json", json.dumps(STATE).encode())
+            owner = self._is_owner()
+            payload = dict(STATE)
+            payload["isOwner"] = owner
+            payload["hasOwner"] = bool(AUTH["ownerToken"])
+            payload["pairing"] = is_pairing_active()
+            payload["pairingLeft"] = pairing_left()
+            if not owner:
+                payload["wifiSsid"] = ""
+            self._send(200, "application/json", json.dumps(payload).encode())
         elif p == "/api/wifi/scan":
+            if not self._require_owner():
+                return
             mock = [
                 {"ssid": "Maison-WiFi", "rssi": -48},
                 {"ssid": "Atelier-2.4G", "rssi": -64},
@@ -53,14 +104,73 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urlparse(self.path)
-        if parsed.path == "/api/set":
+        if parsed.path == "/api/auth/claim":
+            args = self._read_form()
+            mode = args.get("mode", "")
+            pin = args.get("pin", "").strip()
+            now = time.monotonic()
+            if mode == "pair":
+                if not is_pairing_active():
+                    self._send(403, "application/json", b'{"ok":false,"error":"pairing_closed"}')
+                    return
+            elif pin:
+                if now < AUTH["pinLockUntil"]:
+                    wait = max(1, int(AUTH["pinLockUntil"] - now + 0.999))
+                    self._send(429, "application/json", json.dumps({"ok": False, "error": "locked", "retryAfter": wait}).encode())
+                    return
+                if not secrets.compare_digest(pin, AUTH["masterPin"]):
+                    AUTH["pinFailCount"] += 1
+                    if AUTH["pinFailCount"] >= 5:
+                        AUTH["pinLockUntil"] = now + 15.0
+                        AUTH["pinFailCount"] = 0
+                        self._send(429, "application/json", b'{"ok":false,"error":"locked","retryAfter":15}')
+                    else:
+                        self._send(403, "application/json", b'{"ok":false,"error":"bad_pin"}')
+                    return
+                AUTH["pinFailCount"] = 0
+                AUTH["pinLockUntil"] = 0.0
+            else:
+                self._send(400, "application/json", b'{"ok":false,"error":"missing_auth"}')
+                return
+            tok = secrets.token_hex(16)
+            AUTH["ownerToken"] = tok
+            AUTH["pairingUntil"] = 0.0
+            print(f"[MOCK ESP32] /api/auth/claim OK (mode={mode or 'pin'})", flush=True)
+            self._send(200, "application/json", json.dumps({"ok": True, "token": tok}).encode())
+        elif parsed.path == "/api/auth/release":
+            if not self._require_owner():
+                return
+            AUTH["ownerToken"] = ""
+            print("[MOCK ESP32] /api/auth/release -> tous invités", flush=True)
+            self._send(200, "application/json", b'{"ok":true}')
+        elif parsed.path == "/api/auth/pin":
+            if not self._require_owner():
+                return
+            args = self._read_form()
+            new_pin = args.get("pin", "").strip()
+            if not (4 <= len(new_pin) <= 8 and new_pin.isdigit()):
+                self._send(400, "application/json", b'{"ok":false,"error":"pin_invalid"}')
+                return
+            AUTH["masterPin"] = new_pin
+            print("[MOCK ESP32] /api/auth/pin mis à jour", flush=True)
+            self._send(200, "application/json", b'{"ok":true}')
+        elif parsed.path == "/api/set":
+            if not self._require_owner():
+                return
             qs = parse_qs(parsed.query)
             for k, vals in qs.items():
                 v = vals[0]
                 STATE[k] = int(v) if v.lstrip("-").isdigit() else v
             print("[MOCK ESP32] /api/set", {k: v[0] for k, v in qs.items()}, flush=True)
             self._send(200, "text/plain", b"OK")
+        elif parsed.path in ("/api/tb", "/api/tr"):
+            if not self._require_owner():
+                return
+            print(f"[MOCK ESP32] {parsed.path}", parsed.query[:80], flush=True)
+            self._send(200, "text/plain", b"OK")
         elif parsed.path in ("/api/wifi/save", "/api/wifi/forget"):
+            if not self._require_owner():
+                return
             self._send(200, "text/plain", b"OK")
         else:
             self._send(404, "text/plain", b"Not found")
@@ -76,5 +186,5 @@ class DevServer(ThreadingHTTPServer):
 
 if __name__ == "__main__":
     port = 8080
-    print(f"Stylophone Web UI dev server -> http://localhost:{port}/", flush=True)
+    print(f"Stylophone Web UI dev server -> http://localhost:{port}/ (PIN maître démo: {AUTH['masterPin']})", flush=True)
     DevServer(("0.0.0.0", port), Handler).serve_forever()

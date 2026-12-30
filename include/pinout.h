@@ -24,7 +24,7 @@ constexpr int PIN_I2S_DOUT = 9;
 constexpr int PIN_MOD_WHEEL   = 1;   // ADC1_CH0 : Mod Wheel 10k lin (remplace le potard Vibrato)
 constexpr int PIN_PITCH_BEND  = 2;   // ADC1_CH1 : Pitch Bend X (mini joystick plat PSP-1000/2000)
 constexpr int PIN_VBAT_SENSE  = 6;   // ADC1_CH5 : mesure tension batterie LiPo (pont diviseur)
-constexpr int PIN_BTN_AUX     = 11;  // Optionnel : Play/Stop TR-808 (court) / Wi-Fi (long)
+constexpr int PIN_BTN_AUX     = 11;  // Bouton AUX : appui court = Play/Stop TR-808/909 · appui long 2 s = Appairage Contrôle ESP32 (25 s, LED bleue)
 // Note : si l'axe Y du joystick PSP est aussi câblé (ex. Aftertouch/Cutoff), il utilisera ADC1 (GPIO4/5, en décalant BT_PWR/LINK).
 // Alias de compatibilité firmware :
 constexpr int PIN_POT_VIBRATO = PIN_MOD_WHEEL;
