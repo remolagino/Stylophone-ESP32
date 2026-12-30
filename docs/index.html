@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Stylophone DIY Moderne — ESP32-S3</title>
+  <title>Stylophone DIY Moderne — Studio Synthé ESP32-S3</title>
   <style>
     :root {
       --bg: #141416;
@@ -15,6 +15,8 @@
       --text: #eceef2;
       --muted: #9da3ae;
       --accent: #e05a3a;
+      --green: #35d47a;
+      --cyan: #36b8ff;
       --border: #343740;
     }
 
@@ -29,7 +31,7 @@
     }
 
     .container {
-      max-width: 920px;
+      max-width: 960px;
       margin: 0 auto;
       padding: 2rem 1.25rem 4rem;
     }
@@ -45,9 +47,16 @@
       margin-bottom: 2rem;
     }
 
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 0.85rem;
+    }
+
     .badge {
       display: inline-block;
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       letter-spacing: 0.08em;
       text-transform: uppercase;
       color: #141416;
@@ -55,7 +64,12 @@
       padding: 0.25rem 0.65rem;
       border-radius: 999px;
       font-weight: 700;
-      margin-bottom: 0.75rem;
+    }
+
+    .badge-sec {
+      background: rgba(53, 212, 122, 0.14);
+      color: #8cf2b9;
+      border: 1px solid rgba(53, 212, 122, 0.4);
     }
 
     h1 {
@@ -67,14 +81,14 @@
     .subtitle {
       margin: 0;
       color: var(--silver);
-      font-size: 1.05rem;
+      font-size: 1.04rem;
     }
 
     .cta-row {
       display: flex;
       gap: 0.75rem;
       flex-wrap: wrap;
-      margin-top: 1.15rem;
+      margin-top: 1.2rem;
     }
 
     .cta-btn {
@@ -84,7 +98,7 @@
       padding: 0.65rem 1.2rem;
       border-radius: 999px;
       font-weight: 800;
-      font-size: 0.95rem;
+      font-size: 0.94rem;
       text-decoration: none;
       background: linear-gradient(135deg, var(--gold-soft), var(--gold));
       color: #14120e;
@@ -142,7 +156,7 @@
 
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(255px, 1fr));
       gap: 1rem;
       margin-top: 1rem;
     }
@@ -152,12 +166,59 @@
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 1rem 1.15rem;
+      font-size: 0.94rem;
     }
 
     .card strong {
       display: block;
       color: var(--gold-soft);
-      margin-bottom: 0.3rem;
+      margin-bottom: 0.35rem;
+      font-size: 0.98rem;
+    }
+
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-top: 0.55rem;
+    }
+
+    .tag {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+      background: #17181d;
+      border: 1px solid #3c404b;
+      color: var(--silver);
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 0.75rem;
+      margin-top: 1rem;
+    }
+
+    .metric {
+      background: #17181c;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem 1rem;
+      text-align: center;
+    }
+
+    .metric-val {
+      font-size: 1.35rem;
+      font-weight: 900;
+      color: var(--gold-soft);
+      line-height: 1.2;
+    }
+
+    .metric-lbl {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 0.2rem;
     }
 
     ul, ol {
@@ -181,7 +242,7 @@
       width: 100%;
       border-collapse: collapse;
       margin-top: 0.75rem;
-      font-size: 0.95rem;
+      font-size: 0.94rem;
     }
 
     th, td {
@@ -198,10 +259,15 @@
     .tip {
       background: rgba(212, 175, 55, 0.1);
       border-left: 3px solid var(--gold);
-      padding: 0.8rem 1rem;
+      padding: 0.85rem 1rem;
       border-radius: 0 8px 8px 0;
       margin-top: 1rem;
       color: var(--silver);
+    }
+
+    .tip.sec {
+      background: rgba(54, 184, 255, 0.08);
+      border-left-color: var(--cyan);
     }
 
     footer {
@@ -224,16 +290,21 @@
 <body>
   <div class="container">
     <header>
-      <span class="badge">Projet DIY Open-Source · ESP32-S3</span>
-      <h1>Stylophone Moderne</h1>
+      <div class="badges">
+        <span class="badge">Projet DIY Open-Source · ESP32-S3</span>
+        <span class="badge badge-sec">DSP C++ 44,1 kHz Stéréo · WebAudio 1:1</span>
+      </div>
+      <h1>Stylophone Moderne — Studio de Poche</h1>
       <p class="subtitle">
-        Le charme rétro du Stylophone original (stylet métallique sur clavier PCB doré),
-        propulsé par un <strong>Waveshare ESP32-S3-Zero</strong> avec émulations
-        <strong>Minimoog Model D</strong>, <strong>Juno-106</strong>, <strong>ARP Odyssey</strong>,
-        <strong>TB-303</strong>, <strong>TR-808 / TR-909</strong>, <strong>Arpéggiateur</strong> et interface web embarquée.
+        Le charme rétro du Stylophone S-1 (stylet métallique sur clavier PCB doré), transformé en
+        véritable <strong>studio Acid / Synthwave portable</strong> autour d'un
+        <strong>Waveshare ESP32-S3-Zero</strong> : <strong>Minimoog Model D</strong>,
+        <strong>Roland Juno-6/106</strong>, <strong>ARP Odyssey Rev 3</strong>,
+        <strong>TB-303</strong>, <strong>TR-808 / TR-909</strong>, <strong>Arpégiateur</strong>,
+        <strong>Mixer + Compresseur / Sidechain</strong> et interface web rétro embarquée.
       </p>
       <div class="cta-row">
-        <a class="cta-btn" href="./studio.html">🎹 Ouvrir le Studio WebAudio en direct</a>
+        <a class="cta-btn" href="./studio.html">🎹 Essayer le Studio WebAudio en direct</a>
         <a class="cta-btn cta-sec" href="https://github.com/remolagino/Stylophone-ESP32">📦 Code source &amp; Hardware sur GitHub</a>
       </div>
       <div class="keyboard-strip" aria-label="Clavier Stylophone 20 touches">
@@ -274,41 +345,100 @@
     </header>
 
     <section>
-      <h2>Présentation du projet</h2>
+      <h2>Les 6 machines &amp; le Studio embarqué</h2>
       <p>
-        Ce projet réinvente le célèbre synthétiseur miniature des années 70 tout en conservant
-        son format de poche (~160 × 95 × 30 mm) et son jeu iconique au stylet. Sous le capot,
-        une électronique moderne pensée pour être soudée facilement à la main embarque une
-        chaîne audio I2S haute qualité et un double moteur de synthèse temps réel.
+        Chaque instrument est modélisé en double miroir : en <strong>C++ temps réel sur le Core 1 de l'ESP32-S3</strong>
+        (44,1 kHz stéréo, zéro dépendance externe) et en <strong>WebAudio dans l'interface web</strong> pour composer
+        ou jammer depuis n'importe quel navigateur, téléphone ou tablette.
       </p>
       <div class="grid">
         <div class="card">
-          <strong>Clavier rétro 20 touches (ENIG)</strong>
-          1,5 octave (La à Mi) sur PCB plaqué or chimique, lu sans latence via 3× <code>74HC165</code> et un stylet relié à la masse.
+          <strong>Minimoog / Model D (1970)</strong>
+          Façade authentique à joues noyer, 26 potards alu et 16 rockers bleu ciel / orange / blanc.
+          3 VCO (incl. Pulse Large/Étroit, OSC 3 LO), Mod Bus normalisé, vraie boucle Ext-In/Overload et Ladder 24 dB/oct.
+          <div class="tag-row"><span class="tag">3 VCO</span><span class="tag">Ladder 24 dB</span><span class="tag">Overload</span></div>
         </div>
         <div class="card">
-          <strong>Audio I2S propre</strong>
-          DAC <code>PCM5102A</code> + ampli <code>LM4863</code> : haut-parleur intégré pour jouer partout, et bascule automatique vers la prise casque 3,5 mm.
+          <strong>Roland Juno-6 / 106</strong>
+          Polyphonie <code>POLY 1 / 2</code> + <code>UNISON</code> 3 couches, vrai PWM continu (<code>LFO / MAN / ENV</code>),
+          Sub, HPF 4 positions (avec Bass Boost +6 dB), Chorus BBD stéréo (I / II / I+II) et mix Bender / Mod Wheel.
+          <div class="tag-row"><span class="tag">Poly 3–4 voix</span><span class="tag">Chorus BBD</span><span class="tag">PWM continu</span></div>
         </div>
         <div class="card">
-          <strong>Synthé Minimoog &amp; TR-808</strong>
-          3 oscillateurs, filtre Ladder 24 dB/oct, ADSR, vibrato, réverbe et séquenceur 16 pas TR-808 sur le Core 1 de l'ESP32-S3.
+          <strong>ARP Odyssey Rev 3</strong>
+          Façade monobloc sérigraphie orange (33 faders verticaux, 25 switches), Hard Sync, Ring Modulator,
+          S/H Mixer + Lag (Cross-FM &amp; Filter FM), 3 filtres (<code>4023 / 4035 / 4075</code>), ADSR + AR, Duophonie, Drone et preset vierge <em>Vide (0)</em>.
+          <div class="tag-row"><span class="tag">Hard Sync</span><span class="tag">Ring Mod</span><span class="tag">S/H + Duophonie</span></div>
         </div>
         <div class="card">
-          <strong>Interface Web &amp; Sans-fil</strong>
-          Point d'accès Wi-Fi avec portail captif skinné rétro pour piloter tous les paramètres depuis un smartphone (et option Bluetooth A2DP).
+          <strong>TB-303 &amp; TR-808 / TR-909</strong>
+          Ligne de basse acide 16 pas (Slide 60 ms, Accent, transposition live au clavier) + boîte à rythmes
+          10 instruments synthétisés (Accents, Shuffle, Hi-Hat Choke) et <strong>banques A–H / mode Song</strong> façon ReBirth.
+          <div class="tag-row"><span class="tag">16 pas</span><span class="tag">Banques A–H</span><span class="tag">Mode Song</span></div>
+        </div>
+        <div class="card">
+          <strong>Arpégiateur &amp; Stylophone S-1</strong>
+          Arpégiateur universel synchronisé au sample près sur la TR (12 accords, renversements, 1–3 octaves, Gate jusqu'à 100 % Legato)
+          + moteur Stylophone classique avec coloration mini-HP nasillarde.
+          <div class="tag-row"><span class="tag">Sync 0 ms jitter</span><span class="tag">12 accords</span><span class="tag">Legato 100 %</span></div>
+        </div>
+        <div class="card">
+          <strong>Mixer 3 tranches, Master FX &amp; Studio</strong>
+          Sends Drive 70s (Crunch / Disto / Fuzz), Réverbe/Écho stéréo, <strong>Master Bus Compressor</strong> (VU-mètre GR),
+          <strong>Sidechain Kick</strong> French Touch, enregistreur audio <code>⏺ Rec</code>, sauvegardes navigateur &amp; export JSON.
+          <div class="tag-row"><span class="tag">Compresseur</span><span class="tag">Sidechain</span><span class="tag">Rec Audio</span></div>
+        </div>
+      </div>
+
+      <div class="metrics">
+        <div class="metric">
+          <div class="metric-val">44,1 kHz</div>
+          <div class="metric-lbl">Audio I2S stéréo 16 bits (Core 1)</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val">~24 % CPU</div>
+          <div class="metric-lbl">Charge mesurée en jeu (0,1 % au repos)</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val">95 Ko</div>
+          <div class="metric-lbl">Interface web gzippée en Flash (40,7 %)</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val">20 touches</div>
+          <div class="metric-lbl">Clavier PCB or ENIG · Legato single-trigger</div>
         </div>
       </div>
     </section>
 
     <section>
-      <h2>Mode d'emploi</h2>
+      <h2>Architecture matérielle (EasyEDA Pro)</h2>
+      <div class="grid">
+        <div class="card">
+          <strong>Clavier 20 touches &amp; Stylet</strong>
+          1,5 octave (La à Mi) sur PCB finition <strong>ENIG (or chimique)</strong>, lu via 3× <code>74HC165</code> SOIC-16
+          (24 entrées : 20 touches + switch 3 pos. + <code>OCT-</code>/<code>OCT+</code>) avec pont anti-coupure 20 ms pour des glissandos fluides.
+        </div>
+        <div class="card">
+          <strong>Chaîne Audio I2S &amp; Sortie Casque / Ligne</strong>
+          DAC <code>PCM5102A</code> + ampli <code>LM4863</code> : mode ponté <strong>BTL</strong> sur le HP interne 8 Ω,
+          et bascule automatique en <strong>stéréo Single-Ended</strong> sur Jack 3,5 mm <code>PJ-320A</code> (compatible casque, enceinte AUX et table de mixage, sans ploc).
+        </div>
+        <div class="card">
+          <strong>Commandes expressives</strong>
+          <strong>Mod Wheel</strong> crantée (<code>GPIO1</code>), <strong>Pitch Bend</strong> sur mini-joystick plat <strong>PSP-1000/2000</strong> (<code>GPIO2</code>),
+          bouton <code>AUX</code> (<code>GPIO11</code>), LED RGB <code>WS2812</code> (<code>GPIO21</code>), USB-C + option batterie LiPo <code>TP4056</code>.
+        </div>
+      </div>
+    </section>
 
-      <h3>1. Démarrage et jeu en mode autonome (Stand-alone)</h3>
+    <section>
+      <h2>Mode d'emploi &amp; Sécurité Wi-Fi</h2>
+
+      <h3>1. Jeu en mode autonome (Stand-alone)</h3>
       <ol>
-        <li>Bascule l'interrupteur <strong>Power</strong> sur <strong>ON</strong> (sur la tranche).</li>
-        <li>Sors le <strong>stylet métallique</strong> de son logement et pose la pointe sur les touches dorées du clavier (les glissandos fonctionnent naturellement en faisant glisser la pointe).</li>
-        <li>Ajuste le niveau sonore avec la molette <strong>Volume</strong>. Branche un casque ou une enceinte filaire sur le <strong>Jack 3,5 mm</strong> pour couper automatiquement le haut-parleur interne et profiter pleinement des basses.</li>
+        <li>Bascule l'interrupteur <strong>Power</strong> sur <strong>ON</strong> et sors le <strong>stylet métallique</strong>.</li>
+        <li>Joue directement sur les touches dorées (les glissandos conservent la Gate en <em>Legato Single-Trigger</em> sans redéclencher les enveloppes).</li>
+        <li>Branche un casque, une enceinte AUX ou une table de mixage sur le <strong>Jack 3,5 mm</strong> : le haut-parleur interne se coupe automatiquement et la vraie stéréo (Chorus BBD Juno, Réverbe) s'active.</li>
       </ol>
 
       <h3>2. Commandes de façade</h3>
@@ -322,53 +452,53 @@
         <tbody>
           <tr>
             <td><strong>Switch 3 positions</strong></td>
-            <td>Sélectionne la forme d'onde (ou 3 presets favoris configurables depuis l'interface web).</td>
+            <td>Sélectionne la forme d'onde ou 3 presets favoris.</td>
           </tr>
           <tr>
-            <td><strong>Potentiomètre Vibrato</strong></td>
-            <td>Règle la profondeur du vibrato en continu (à 0 = vibrato désactivé).</td>
+            <td><strong>Mod Wheel (<code>GPIO1</code>)</strong></td>
+            <td>Molette crantée à destination intelligente selon le synthé (Vibrato, Mod Depth, PWM/VCF, Sync Sweep).</td>
+          </tr>
+          <tr>
+            <td><strong>Pitch Bend PSP (<code>GPIO2</code>)</strong></td>
+            <td>Mini-joystick plat à retour ressort (±2 / ±12 demi-tons, deadzone ±3 %).</td>
           </tr>
           <tr>
             <td><strong>Boutons <code>OCT-</code> / <code>OCT+</code></strong></td>
-            <td>Décale le clavier de -2 à +2 octaves. <em>Appui simultané sur les deux boutons = retour à l'octave centrale.</em></td>
+            <td>Décale le clavier de -2 à +2 octaves. <em>Appui simultané = retour octave centrale.</em></td>
           </tr>
           <tr>
-            <td><strong>Bouton auxiliaire</strong> <em>(optionnel)</em></td>
-            <td>Appui court : <strong>Play / Stop</strong> du rythme TR-808. Appui long : active ou coupe le Wi-Fi.</td>
+            <td><strong>Bouton <code>AUX</code> (<code>GPIO11</code>)</strong></td>
+            <td><strong>Appui court :</strong> Play / Stop TR-808/909 · <strong>Appui long (2 s) :</strong> ouvre l'appairage Contrôle ESP32 (25 s, LED bleue).</td>
           </tr>
         </tbody>
       </table>
 
-      <h3>3. Connexion à l'interface Web (Smartphone / PC)</h3>
+      <h3>3. Connexion Wi-Fi &amp; Contrôle Exclusif (Mode Maître / Mode Invité)</h3>
       <ol>
-        <li>Sur ton smartphone, connecte-toi au réseau Wi-Fi émis par le Stylophone (ex. <code>Stylophone-S3</code>).</li>
-        <li>Le <strong>portail captif</strong> s'ouvre automatiquement (sinon, ouvre <code>http://192.168.4.1</code> dans ton navigateur).</li>
-        <li>Depuis l'interface rétro, tu peux régler en direct :
+        <li>Connecte-toi au portail captif <code>Stylophone-S3</code> (<code>http://192.168.4.1</code>) ou, une fois le Wi-Fi domestique configuré, à <code>http://stylophone.local/</code>.</li>
+        <li>Par défaut, tout visiteur arrive en <strong>🎧 Mode Invité (WebAudio local activé)</strong> : il peut jouer librement dans son navigateur sans perturber le Stylophone physique (et sans accès aux réglages Wi-Fi).</li>
+        <li>Pour prendre le <strong>contrôle exclusif de l'ESP32-S3</strong> (un seul appareil maître à la fois) :
           <ul>
-            <li><strong>Onglet Stylophone :</strong> formes d'onde, réverbe, délai, accordage fin, assignation du switch 3 positions.</li>
-            <li><strong>Onglet Minimoog :</strong> mix des 3 oscillateurs, désaccordage, Cutoff / Résonance du filtre Ladder, enveloppes ADSR, Glide.</li>
-            <li><strong>Onglet TR-808 :</strong> grille séquenceur 16 pas (Kick, Snare, Hi-Hat, Clap), tempo BPM et sauvegarde de tes patterns.</li>
-            <li><strong>Onglet Bluetooth</strong> <em>(si module <code>KCX_BT_EMITTER</code> installé)</em> : scan et appairage d'une enceinte Bluetooth externe.</li>
+            <li><strong>Appairage physique (recommandé) :</strong> maintiens le bouton <code>AUX</code> 2 s sur le boîtier (la LED RGB clignote en bleu/cyan pendant 25 s) puis clique sur <em>« Associer cet appareil »</em> dans le tiroir statut en haut à droite (confirmation par flash vert).</li>
+            <li><strong>Code PIN maître (secours) :</strong> si le boîtier est hors de portée, déverrouille avec le code PIN stocké en NVS (modifiable par le propriétaire, protégé anti-bruteforce).</li>
           </ul>
         </li>
       </ol>
 
-      <h3>4. Recharge &amp; USB-C</h3>
-      <p>
-        Le port <strong>USB-C</strong> permet à la fois de recharger la batterie LiPo interne, de mettre à jour le firmware
-        via PlatformIO, et d'utiliser l'instrument comme périphérique <strong>USB-MIDI</strong>.
-      </p>
+      <div class="tip sec">
+        <strong>Astuce PC / Clavier AZERTY :</strong> dans le studio web, le clavier virtuel est masquable depuis le bandeau supérieur et tout le clavier AZERTY (<code>&lt; w x c v b n , ; : !</code> + dièses <code>q d f h j k m ù</code>) pilote directement les synthés, l'arpégiateur et la transposition TB-303.
+      </div>
 
       <div class="tip">
-        <strong>Astuce :</strong> pour jouer des mélodies rapides sans aucun décalage, privilégie toujours le haut-parleur intégré
-        ou la sortie casque / auxiliaire 3,5 mm (le Bluetooth A2DP introduit naturellement ~150 ms de latence sur les enceintes standard).
+        <strong>Audio &amp; Latence :</strong> pour jouer des lignes rapides sans décalage, privilégie le haut-parleur interne ou la sortie Jack 3,5 mm (une empreinte optionnelle <code>KCX_BT_EMITTER</code> reste prévue sur le PCB, mais le Bluetooth A2DP ajoute naturellement ~150 ms de latence).
       </div>
     </section>
 
     <footer>
       <p>
-        Projet hébergé sur <a href="https://github.com/remolagino/Stylophone-ESP32">GitHub (remolagino/Stylophone-ESP32)</a>
-        · Firmware PlatformIO &amp; Hardware EasyEDA Pro
+        <a href="./studio.html">Studio WebAudio en direct</a>
+        · <a href="https://github.com/remolagino/Stylophone-ESP32">GitHub (remolagino/Stylophone-ESP32)</a>
+        · Firmware PlatformIO (ESP32-S3) &amp; Hardware EasyEDA Pro
       </p>
     </footer>
   </div>
