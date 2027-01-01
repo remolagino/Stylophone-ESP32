@@ -15,7 +15,7 @@ namespace dsp {
 
 static constexpr float SAMPLE_RATE = 44100.0f;
 static constexpr float INV_SR      = 1.0f / SAMPLE_RATE;
-static constexpr int   CTRL_DIV    = 8; // Control rate = 44100 / 8 = 5512.5 Hz (0.18 ms)
+static constexpr int   CTRL_DIV    = 16; // Control rate = 44100 / 16 = 2756.25 Hz (0.36 ms : 2× moins de CPU CR, 0 zipper !)
 static constexpr float CTRL_RATE   = SAMPLE_RATE / static_cast<float>(CTRL_DIV);
 static constexpr float INV_CR      = 1.0f / CTRL_RATE;
 static constexpr float TWO_PI_F    = 6.28318530718f;
@@ -31,6 +31,16 @@ inline float clampf(float x, float lo, float hi) {
 inline int fastFloorInt(float x) {
     int i = static_cast<int>(x);
     return (x < static_cast<float>(i)) ? (i - 1) : i;
+}
+
+// Inverse rapide 1/x pour x > 0 (1 itération Newton, précision ~0.1%, idéal pour PolyBLEP audio-rate FM)
+inline float fastInvApprox(float x) {
+    uint32_t bits;
+    memcpy(&bits, &x, sizeof(float));
+    bits = 0x7EF311C2u - bits;
+    float y;
+    memcpy(&y, &bits, sizeof(float));
+    return y * (2.0f - x * y);
 }
 
 // Inverse rapide 1/x pour x > 0 (~8 cycles FPU, précision float complète, zéro __divsf3)
@@ -53,12 +63,16 @@ inline float fastTanh(float x) {
     return u * (1.5f - 0.5f * u * u);
 }
 
-// Sine rapide sur phase [0, 1) (~8 cycles FPU, THD < -60 dB)
-inline float fastSin01(float phase01) {
-    float x = phase01 - static_cast<float>(fastFloorInt(phase01));
+// Sine rapide sur phase déjà bornée dans [0, 1) (~6 cycles FPU, sans fastFloorInt)
+inline float fastSin01Wrapped(float x) {
     float t = (x < 0.5f) ? (2.0f * x) : (2.0f * x - 2.0f);
     float y = 4.0f * t * (1.0f - absf(t));
     return y * (0.775f + 0.225f * absf(y));
+}
+
+// Sine rapide sur phase arbitraire (~8 cycles FPU, THD < -60 dB)
+inline float fastSin01(float phase01) {
+    return fastSin01Wrapped(phase01 - static_cast<float>(fastFloorInt(phase01)));
 }
 
 // 2^x rapide (~10 cycles FPU, précision < 0.5 cent)
@@ -98,8 +112,11 @@ inline float fastTan(float x) {
 }
 
 inline float fastSqrt(float x) {
-    if (x <= 0.0f) return 0.0f;
-    return fastPow2(0.5f * fastLog2(x));
+    return (x <= 0.0f) ? 0.0f : sqrtf(x);
+}
+
+inline float flushDenorm(float x) {
+    return (absf(x) < 1e-18f) ? 0.0f : x;
 }
 
 inline float dbToLinFast(float db)  { return fastPow2(db * 0.1660964047f); }
@@ -235,7 +252,10 @@ struct LadderFilter {
         float fc = clampf(cutoffHz, 35.0f, 15500.0f);
         float x  = TWO_PI_F * fc * INV_SR;
         g = clampf(x * fastInv(1.0f + x * 0.72f), 0.003f, 0.68f);
-        k = clampf(reso01, 0.0f, 0.96f) * (3.55f - g * 0.95f);
+        // Compensation de la résonance critique Euler 4-pôles : stable jusqu'à 15.5 kHz sans exploser à reso=55%
+        float kMax = clampf(3.75f - g * 3.05f, 1.25f, 3.75f);
+        k = clampf(reso01, 0.0f, 0.96f) * kMax;
+        for (int i = 0; i < 4; ++i) s[i] = flushDenorm(s[i]);
     }
 
     inline float processLPFast(float in) {
@@ -266,6 +286,8 @@ struct SvfFilter {
         a1 = fastInv(1.0f + g * (g + k));
         a2 = g * a1;
         a3 = g * a2;
+        ic1eq = flushDenorm(ic1eq);
+        ic2eq = flushDenorm(ic2eq);
     }
 
     inline void processFast(float in, float& lp, float& bp, float& hp) {
@@ -314,7 +336,7 @@ struct AdsrEnv {
                 if (absf(value - sus01) < 0.0015f) { value = sus01; stage = SUSTAIN; }
                 break;
             case SUSTAIN:
-                value += (sus01 - value) * 0.015f;
+                value += (sus01 - value) * 0.03f;
                 break;
             case RELEASE:
                 value *= relCoefCR;
@@ -325,38 +347,61 @@ struct AdsrEnv {
     }
 };
 
-// --- Saturation 70s (Crunch / Disto / Fuzz, 100% centrée à 0) ---
-inline float processDriveSample(float x, DriveMode mode, uint8_t amountPct) {
-    if (mode == DRIVE_OFF || amountPct <= 1) return x;
-    float amt = clampf(amountPct * 0.01f, 0.0f, 1.0f);
-    if (mode == DRIVE_CRUNCH) {
-        float k = 1.0f + amt * 7.0f;
-        float dc = fastTanh(0.12f * amt);
-        return (fastTanh(x * k + 0.12f * amt) - dc) * (0.72f * (1.0f - 0.22f * amt));
-    } else if (mode == DRIVE_DISTO) {
-        float k = 4.0f + amt * 22.0f;
-        float y = ((1.0f + k) * x) * fastInv(1.0f + k * absf(x));
-        return y * (0.62f * (0.90f - 0.26f * amt));
+// --- Saturation 70s précalculée 1× par bloc (Crunch / Disto / Fuzz, 100% centrée à 0, iso-volume) ---
+struct DriveBlockCoefs {
+    DriveMode mode = DRIVE_OFF;
+    float k = 1.0f, kPlus1 = 2.0f, bias = 0.0f, dc = 0.0f, outGain = 1.0f;
+    bool active = false;
+
+    void prepare(DriveMode m, uint8_t amountPct) {
+        mode = m;
+        active = (m != DRIVE_OFF && amountPct > 1);
+        if (!active) { outGain = 1.0f; return; }
+        float amt = clampf(amountPct * 0.01f, 0.0f, 1.0f);
+        if (m == DRIVE_CRUNCH) {
+            k       = 1.0f + amt * 7.0f;
+            bias    = 0.12f * amt;
+            dc      = fastTanh(bias);
+            outGain = 0.36f * (1.0f - 0.18f * amt);
+        } else if (m == DRIVE_DISTO) {
+            k       = 4.0f + amt * 22.0f;
+            kPlus1  = 1.0f + k;
+            outGain = 0.28f * (0.95f - 0.20f * amt);
+        } else {
+            k       = 9.0f + amt * 50.0f;
+            outGain = 0.24f * (0.92f - 0.18f * amt);
+        }
+    }
+};
+
+inline float processDriveFast(float x, const DriveBlockCoefs& c) {
+    if (!c.active) return x;
+    if (c.mode == DRIVE_CRUNCH) {
+        return (fastTanh(x * c.k + c.bias) - c.dc) * c.outGain;
+    } else if (c.mode == DRIVE_DISTO) {
+        return (c.kPlus1 * x) * fastInv(1.0f + c.k * absf(x)) * c.outGain;
     } else {
-        float k = 9.0f + amt * 50.0f;
-        float y = fastTanh(x * k);
+        float y = fastTanh(x * c.k);
         float ay = absf(y);
-        float sh = fastSqrt(ay) * (0.58f + 0.42f * ay);
-        float s = (y >= 0.0f) ? sh : -sh * 0.92f;
-        return s * (0.55f * (0.82f - 0.25f * amt));
+        float sh = sqrtf(ay) * (0.58f + 0.42f * ay);
+        return ((y >= 0.0f) ? sh : (-sh * 0.92f)) * c.outGain;
     }
 }
 
-// --- Chorus BBD Stéréo Juno-106 @ 44.1 kHz (1024 floats = 4 KB RAM interne) ---
+// --- Chorus BBD Stéréo Juno-106 @ 44.1 kHz (1024 floats = 4 KB RAM interne, indexation entière précalculée au CR) ---
 struct StereoBbdChorus {
     static constexpr int BUF_LEN = 1024;
     static constexpr int MASK    = BUF_LEN - 1;
     float buf[BUF_LEN] = {};
     int   wr = 0;
+    int   drainSamples = 0;
     float lfoPhase = 0.0f;
-    float dL = 160.0f, dR = 160.0f, wet = 0.48f;
+    int   dLi = 160, dRi = 160;
+    float fracL = 0.0f, fracR = 0.0f, wet = 0.48f;
 
-    // Mise à jour LFO au control rate (5.5 kHz)
+    void clear() { memset(buf, 0, sizeof(buf)); drainSamples = 0; }
+
+    // Mise à jour LFO + indices entiers au control rate (2.75 kHz -> 5× plus rapide en boucle audio !)
     inline void updateCR(uint8_t mode) {
         if (mode == 0) return;
         const float rate  = (mode == 1) ? 0.51f : ((mode == 2) ? 0.86f : 1.15f);
@@ -366,28 +411,31 @@ struct StereoBbdChorus {
         lfoPhase += rate * INV_CR;
         if (lfoPhase >= 1.0f) lfoPhase -= 1.0f;
         float tri = (lfoPhase < 0.5f) ? (4.0f * lfoPhase - 1.0f) : (3.0f - 4.0f * lfoPhase);
-        dL = (base + tri * depth) * (0.001f * SAMPLE_RATE);
-        dR = (base - tri * depth) * (0.001f * SAMPLE_RATE);
+        float dL = (base + tri * depth) * (0.001f * SAMPLE_RATE);
+        float dR = (base - tri * depth) * (0.001f * SAMPLE_RATE);
+        dLi   = static_cast<int>(dL);
+        fracL = dL - static_cast<float>(dLi);
+        dRi   = static_cast<int>(dR);
+        fracR = dR - static_cast<float>(dRi);
     }
 
     inline void processFast(float in, uint8_t mode, float& outL, float& outR) {
-        buf[wr] = in;
+        int w = wr;
+        buf[w] = in;
         if (mode == 0) {
-            wr = (wr + 1) & MASK;
+            wr = (w + 1) & MASK;
             outL = outR = in;
             return;
         }
-        auto readInterp = [&](float delaySamp) -> float {
-            float rp = static_cast<float>(wr) - delaySamp;
-            if (rp < 0.0f) rp += static_cast<float>(BUF_LEN);
-            int i0 = static_cast<int>(rp) & MASK;
-            int i1 = (i0 + 1) & MASK;
-            float frac = rp - static_cast<float>(static_cast<int>(rp));
-            return buf[i0] + (buf[i1] - buf[i0]) * frac;
-        };
-        outL = in * 0.78f + readInterp(dL) * wet;
-        outR = in * 0.78f + readInterp(dR) * wet;
-        wr = (wr + 1) & MASK;
+        int i0L = (w - dLi) & MASK;
+        int i1L = (i0L - 1) & MASK;
+        float vL = buf[i0L] + (buf[i1L] - buf[i0L]) * fracL;
+        int i0R = (w - dRi) & MASK;
+        int i1R = (i0R - 1) & MASK;
+        float vR = buf[i0R] + (buf[i1R] - buf[i0R]) * fracR;
+        outL = in * 0.78f + vL * wet;
+        outR = in * 0.78f + vR * wet;
+        wr = (w + 1) & MASK;
     }
 };
 
@@ -416,9 +464,19 @@ struct StereoReverb {
     inline bool isIdle() const { return tailSamples <= 0; }
 
     inline void process(float inL, float inR, float wetGain, float& outL, float& outR) {
-        if (!bufL || !bufR || wetGain <= 0.001f) { outL = outR = 0.0f; return; }
+        if (!bufL || !bufR) { outL = outR = 0.0f; return; }
+        if (wetGain <= 0.001f) {
+            if (tailSamples > 0) {
+                memset(bufL, 0, sizeof(float) * LEN_L);
+                memset(bufR, 0, sizeof(float) * LEN_R);
+                dcL.reset(); dcR.reset(); dampL.reset(); dampR.reset();
+                tailSamples = 0;
+            }
+            outL = outR = 0.0f;
+            return;
+        }
         if (absf(inL) > 1e-5f || absf(inR) > 1e-5f) {
-            tailSamples = LEN_R * 6;
+            tailSamples = LEN_R * 10;
         } else if (tailSamples <= 0) {
             outL = outR = 0.0f;
             return;
@@ -449,7 +507,7 @@ struct BusCompressor {
 
     void prepareBlock(const MixerParams& mx) {
         enabled = mx.compOn;
-        if (!enabled) { lastGrDb = 0.0f; curGain = 1.0f; return; }
+        if (!enabled) { envDb = -90.0f; lastGrDb = 0.0f; curGain = 1.0f; return; }
         atkCoefCR = decayCoefMsCR(mx.compAtkMs, 1.0f);
         relCoefCR = decayCoefMsCR(mx.compRelMs, 1.0f);
         thresh    = mx.compThresh;

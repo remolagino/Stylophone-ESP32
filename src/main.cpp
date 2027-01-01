@@ -5,9 +5,61 @@
 #include <ESPmDNS.h>
 #include <Preferences.h>
 #include <esp_random.h>
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
 #include "pinout.h"
 #include "web_ui.h"
 #include "audio_engine.h"
+
+// Coupe automatiquement les logs texte pendant la capture binaire USB-CDC (STYA)
+#define LOG_PRINTF(...)  do { if (!audioEngine.isUsbStreamEnabled()) Serial.printf(__VA_ARGS__); } while (0)
+#define LOG_PRINTLN(msg) do { if (!audioEngine.isUsbStreamEnabled()) Serial.println(msg); } while (0)
+
+enum LedMode : uint8_t { LED_BLINK = 0, LED_OCTAVE = 1, LED_RAINBOW = 2, LED_OFF = 3 };
+
+static const char* ledModeToStr(LedMode m) {
+    switch (m) {
+        case LED_OFF:     return "off";
+        case LED_OCTAVE:  return "octave";
+        case LED_RAINBOW: return "rainbow";
+        default:          return "blink";
+    }
+}
+
+static LedMode parseLedMode(const char* s) {
+    if (strcmp(s, "off") == 0)     return LED_OFF;
+    if (strcmp(s, "octave") == 0)  return LED_OCTAVE;
+    if (strcmp(s, "rainbow") == 0) return LED_RAINBOW;
+    return LED_BLINK;
+}
+
+static inline int parseIntClamped(const char* s, int lo, int hi, int def) {
+    if (!s || !*s) return def;
+    char* end = nullptr;
+    long v = strtol(s, &end, 10);
+    if (end == s) return def;
+    if (v < lo) return lo;
+    if (v > hi) return hi;
+    return static_cast<int>(v);
+}
+
+static inline float parseFloatClamped(const char* s, float lo, float hi, float def) {
+    if (!s || !*s) return def;
+    char* end = nullptr;
+    float v = strtof(s, &end);
+    if (end == s || !isfinite(v)) return def;
+    if (v < lo) return lo;
+    if (v > hi) return hi;
+    return v;
+}
+
+static inline int8_t parseMoogRange(const char* s) {
+    int v = parseIntClamped(s, -5, 2, 0);
+    if (v == -5) return -5;
+    if (v < -2) return -2;
+    return static_cast<int8_t>(v);
+}
 
 // --- Configuration Réseau & Contrôle Exclusif : AP + STA + mDNS (stylophone.local) ---
 static const char* AP_SSID          = "Stylophone-S3";
@@ -26,7 +78,7 @@ Preferences prefs;
 
 // --- État UI / LED / Réseau / Verrou de contrôle (l'état audio vit dans audioEngine.params) ---
 struct AppState {
-    String   ledMode = "blink";
+    LedMode  ledMode = LED_BLINK;
     uint32_t noteFlashUntil = 0;
     uint8_t  lastNote = 0;
     String   staSsid = "";
@@ -40,43 +92,45 @@ struct AppState {
     uint32_t pinLockUntil = 0;
 } appState;
 
-// --- Helpers de parsing pour les paramètres envoyés par web/index.html ---
-static OscWave parseWave(const String& s) {
-    if (s == "triangle") return WAVE_TRIANGLE;
-    if (s == "square")   return WAVE_SQUARE;
-    if (s == "pulse")    return WAVE_PULSE_WIDE;
-    if (s == "pulse_n")  return WAVE_PULSE_NARROW;
+// --- Helpers de parsing zéro-allocation pour les paramètres envoyés par web/index.html ---
+static OscWave parseWave(const char* s) {
+    if (strcmp(s, "triangle") == 0) return WAVE_TRIANGLE;
+    if (strcmp(s, "square") == 0)   return WAVE_SQUARE;
+    if (strcmp(s, "pulse") == 0)    return WAVE_PULSE_WIDE;
+    if (strcmp(s, "pulse_n") == 0)  return WAVE_PULSE_NARROW;
     return WAVE_SAW;
 }
 
-static DriveMode parseDriveMode(const String& s) {
-    if (s == "crunch") return DRIVE_CRUNCH;
-    if (s == "disto")  return DRIVE_DISTO;
-    if (s == "fuzz")   return DRIVE_FUZZ;
+static DriveMode parseDriveMode(const char* s) {
+    if (strcmp(s, "crunch") == 0) return DRIVE_CRUNCH;
+    if (strcmp(s, "disto") == 0)  return DRIVE_DISTO;
+    if (strcmp(s, "fuzz") == 0)   return DRIVE_FUZZ;
     return DRIVE_OFF;
 }
 
-static uint8_t parseArpChord(const String& s) {
+static uint8_t parseArpChord(const char* s) {
     static const char* NAMES[12] = {
         "oct","pow","maj","min","maj7","min7","dom7","sus2","sus4","min9","dim7","phryg"
     };
-    for (uint8_t i = 0; i < 12; ++i) if (s == NAMES[i]) return i;
+    for (uint8_t i = 0; i < 12; ++i) if (strcmp(s, NAMES[i]) == 0) return i;
     return 3;
 }
 
-static uint8_t parseArpDir(const String& s) {
-    if (s == "down")    return 1;
-    if (s == "updn_ex") return 2;
-    if (s == "updn_in") return 3;
-    if (s == "rand")    return 4;
+static uint8_t parseArpDir(const char* s) {
+    if (strcmp(s, "down") == 0)    return 1;
+    if (strcmp(s, "updn_ex") == 0) return 2;
+    if (strcmp(s, "updn_in") == 0) return 3;
+    if (strcmp(s, "rand") == 0)    return 4;
     return 0;
 }
 
-static uint8_t parseArpDiv(const String& s) {
-    if (s == "4")  return 0;
-    if (s == "8")  return 1;
-    if (s == "8t") return 2;
-    if (s == "32") return 4;
+static uint8_t parseArpDiv(const char* s) {
+    if (strcmp(s, "4") == 0)   return 0;
+    if (strcmp(s, "8") == 0)   return 1;
+    if (strcmp(s, "8t") == 0)  return 2;
+    if (strcmp(s, "32") == 0)  return 4;
+    if (strcmp(s, "316") == 0) return 5;
+    if (strcmp(s, "332") == 0) return 6;
     return 3; // 16
 }
 
@@ -168,8 +222,8 @@ static void saveMasterPinToNvs(const String& pin) {
 
 static void startPairingWindow(const char* src) {
     appState.pairingUntil = millis() + PAIRING_WINDOW_MS;
-    Serial.printf("[Auth] Fenêtre d'appairage ouverte (%lus, source: %s) — LED bleue clignotante.\n",
-                  static_cast<unsigned long>(PAIRING_WINDOW_MS / 1000UL), src);
+    LOG_PRINTF("[Auth] Fenêtre d'appairage ouverte (%lus, source: %s) — LED bleue clignotante.\n",
+               static_cast<unsigned long>(PAIRING_WINDOW_MS / 1000UL), src);
 }
 
 static String getRequestToken() {
@@ -220,7 +274,7 @@ static void pollAuxButton() {
         if (!longFired && held >= 40UL && held < 800UL) {
             bool nextPlay = !audioEngine.params.tr.play;
             audioEngine.setTrPlay(nextPlay);
-            Serial.printf("[AUX] TR-808/909 -> %s\n", nextPlay ? "PLAY" : "STOP");
+            LOG_PRINTF("[AUX] TR-808/909 -> %s\n", nextPlay ? "PLAY" : "STOP");
         }
     }
 }
@@ -239,7 +293,7 @@ void updateLed() {
         return;
     }
 
-    if (now < appState.noteFlashUntil) {
+    if (appState.noteFlashUntil != 0 && static_cast<int32_t>(appState.noteFlashUntil - now) > 0) {
         uint8_t r, g, b;
         hsvToRgb(static_cast<uint8_t>(appState.lastNote * 12), r, g, b);
         setLedRGB(r * 2, g * 2, b * 2);
@@ -247,18 +301,20 @@ void updateLed() {
     }
 
     if (audioEngine.params.tr.play || audioEngine.params.tb.play) {
-        uint32_t beatMs = 60000UL / static_cast<uint32_t>(constrain(static_cast<int>(audioEngine.params.bpm), 60, 180));
+        int bpmInt = static_cast<int>(audioEngine.params.bpm);
+        if (bpmInt < 60) bpmInt = 60; else if (bpmInt > 180) bpmInt = 180;
+        uint32_t beatMs = 60000UL / static_cast<uint32_t>(bpmInt);
         bool pulse = (now % beatMs) < 80;
         setLedRGB(pulse ? 55 : 4, pulse ? 18 : 2, 0);
         return;
     }
 
-    if (appState.ledMode == "off") {
+    if (appState.ledMode == LED_OFF) {
         setLedRGB(0, 0, 0);
-    } else if (appState.ledMode == "blink") {
+    } else if (appState.ledMode == LED_BLINK) {
         bool on = ((now / 500) % 2) == 0;
         setLedRGB(on ? 40 : 0, on ? 30 : 0, on ? 5 : 0);
-    } else if (appState.ledMode == "rainbow") {
+    } else if (appState.ledMode == LED_RAINBOW) {
         uint8_t r, g, b;
         hsvToRgb(static_cast<uint8_t>((now / 15) & 0xFF), r, g, b);
         setLedRGB(r, g, b);
@@ -278,9 +334,10 @@ String jsonEscape(const String& s) {
     String out;
     out.reserve(s.length() + 4);
     for (size_t i = 0; i < s.length(); ++i) {
-        char c = s[i];
-        if (c == '"' || c == '\\') out += '\\';
-        out += c;
+        unsigned char uc = static_cast<unsigned char>(s[i]);
+        if (uc < 0x20u) { out += ' '; continue; }
+        if (uc == '"' || uc == '\\') out += '\\';
+        out += static_cast<char>(uc);
     }
     return out;
 }
@@ -290,10 +347,10 @@ void startMdnsIfReady() {
         if (MDNS.begin(MDNS_HOST)) {
             MDNS.addService("http", "tcp", 80);
             appState.mdnsStarted = true;
-            Serial.printf("[mDNS] Actif -> http://%s.local/ (IP: %s)\n",
-                          MDNS_HOST, WiFi.localIP().toString().c_str());
+            LOG_PRINTF("[mDNS] Actif -> http://%s.local/ (IP: %s)\n",
+                       MDNS_HOST, WiFi.localIP().toString().c_str());
         } else {
-            Serial.println("[mDNS] Échec démarrage mDNS");
+            LOG_PRINTLN("[mDNS] Échec démarrage mDNS");
         }
     }
 }
@@ -345,28 +402,35 @@ void handleState() {
     bool hasOwner  = (appState.ownerToken.length() >= 16);
     bool pairing   = isPairingActive();
     const StudioParams& p = audioEngine.params;
-    String json = "{";
-    json += "\"isOwner\":" + String(owner ? "true" : "false") + ",";
-    json += "\"hasOwner\":" + String(hasOwner ? "true" : "false") + ",";
-    json += "\"pairing\":" + String(pairing ? "true" : "false") + ",";
-    json += "\"pairingLeft\":" + String(pairingRemainingSec()) + ",";
-    json += "\"octave\":" + String(p.octave) + ",";
-    json += "\"wave\":" + String(p.styloWave) + ",";
-    json += "\"vibrato\":" + String(p.styloVibrato) + ",";
-    json += "\"reverb\":" + String(p.mixer.reverb) + ",";
-    json += "\"bpm\":" + String(static_cast<int>(p.bpm)) + ",";
-    json += "\"trPlay\":" + String((p.tr.play || p.tb.play) ? 1 : 0) + ",";
-    json += "\"ledMode\":\"" + appState.ledMode + "\",";
-    json += "\"engine\":\"" + String(engineToStr(p.engine)) + "\",";
-    json += "\"audioReady\":" + String(audioEngine.isI2sRunning() ? "true" : "false") + ",";
-    json += "\"audioCpu\":" + String(audioEngine.getCpuLoadPct(), 1) + ",";
-    json += "\"compGr\":" + String(audioEngine.getCompGrDb(), 1) + ",";
-    json += "\"wifiConnected\":" + String(connected ? "true" : "false") + ",";
-    json += "\"wifiSsid\":\"" + jsonEscape(owner ? (connected ? WiFi.SSID() : appState.staSsid) : String("")) + "\",";
-    json += "\"wifiIp\":\"" + (connected ? WiFi.localIP().toString() : String("")) + "\",";
-    json += "\"mdns\":\"http://" + String(MDNS_HOST) + ".local\"";
-    json += "}";
-    server.send(200, "application/json", json);
+    String ssidEsc = owner ? jsonEscape(connected ? WiFi.SSID() : appState.staSsid) : String("");
+    String ipStr   = connected ? WiFi.localIP().toString() : String("");
+    char buf[540];
+    snprintf(buf, sizeof(buf),
+             "{\"isOwner\":%s,\"hasOwner\":%s,\"pairing\":%s,\"pairingLeft\":%lu,"
+             "\"octave\":%d,\"wave\":%u,\"vibrato\":%u,\"reverb\":%u,\"bpm\":%d,"
+             "\"trPlay\":%d,\"ledMode\":\"%s\",\"engine\":\"%s\","
+             "\"audioReady\":%s,\"audioCpu\":%.1f,\"compGr\":%.1f,"
+             "\"wifiConnected\":%s,\"wifiSsid\":\"%s\",\"wifiIp\":\"%s\",\"mdns\":\"http://%s.local\"}",
+             owner ? "true" : "false",
+             hasOwner ? "true" : "false",
+             pairing ? "true" : "false",
+             static_cast<unsigned long>(pairingRemainingSec()),
+             static_cast<int>(p.octave),
+             static_cast<unsigned>(p.styloWave),
+             static_cast<unsigned>(p.styloVibrato),
+             static_cast<unsigned>(p.mixer.reverb),
+             static_cast<int>(p.bpm),
+             (p.tr.play || p.tb.play) ? 1 : 0,
+             ledModeToStr(appState.ledMode),
+             engineToStr(p.engine),
+             audioEngine.isI2sRunning() ? "true" : "false",
+             audioEngine.getCpuLoadPct(),
+             audioEngine.getCompGrDb(),
+             connected ? "true" : "false",
+             ssidEsc.c_str(),
+             ipStr.c_str(),
+             MDNS_HOST);
+    server.send(200, "application/json", buf);
 }
 
 void handleAuthClaim() {
@@ -402,12 +466,12 @@ void handleAuthClaim() {
             if (appState.pinFailCount >= PIN_MAX_FAILS) {
                 appState.pinLockUntil = now + PIN_LOCKOUT_MS;
                 appState.pinFailCount = 0;
-                Serial.println("[Auth] Trop de tentatives PIN erronées -> verrouillage 15s.");
+                LOG_PRINTLN("[Auth] Trop de tentatives PIN erronées -> verrouillage 15s.");
                 server.send(429, "application/json", "{\"ok\":false,\"error\":\"locked\",\"retryAfter\":15}");
             } else {
-                Serial.printf("[Auth] Code PIN refusé (%u/%u).\n",
-                              static_cast<unsigned>(appState.pinFailCount),
-                              static_cast<unsigned>(PIN_MAX_FAILS));
+                LOG_PRINTF("[Auth] Code PIN refusé (%u/%u).\n",
+                           static_cast<unsigned>(appState.pinFailCount),
+                           static_cast<unsigned>(PIN_MAX_FAILS));
                 server.send(403, "application/json", "{\"ok\":false,\"error\":\"bad_pin\"}");
             }
             return;
@@ -423,7 +487,7 @@ void handleAuthClaim() {
         appState.pairingUntil = 0;
         appState.pairOkFlashUntil = millis() + 700UL;
         audioEngine.allNotesOff();
-        Serial.printf("[Auth] Nouveau contrôleur ESP32 autorisé (%s). Anciens appareils passés en Invité.\n", method);
+        LOG_PRINTF("[Auth] Nouveau contrôleur ESP32 autorisé (%s). Anciens appareils passés en Invité.\n", method);
         server.send(200, "application/json", "{\"ok\":true,\"token\":\"" + tok + "\"}");
     }
 }
@@ -432,7 +496,7 @@ void handleAuthRelease() {
     if (!requireOwner()) return;
     saveOwnerTokenToNvs("");
     audioEngine.allNotesOff();
-    Serial.println("[Auth] Contrôle libéré par le propriétaire -> mode Invité pour tous.");
+    LOG_PRINTLN("[Auth] Contrôle libéré par le propriétaire -> mode Invité pour tous.");
     server.send(200, "application/json", "{\"ok\":true}");
 }
 
@@ -451,325 +515,354 @@ void handleAuthPin() {
         }
     }
     saveMasterPinToNvs(newPin);
-    Serial.println("[Auth] Code PIN maître mis à jour en NVS.");
+    LOG_PRINTLN("[Auth] Code PIN maître mis à jour en NVS.");
     server.send(200, "application/json", "{\"ok\":true}");
 }
 
 void handleSet() {
     if (!requireOwner()) return;
     StudioParams& p = audioEngine.params;
+    MoogParams&    m  = p.moog;
+    JunoParams&    j  = p.juno;
+    OdysseyParams& o  = p.odyssey;
+    ProOneParams&  po = p.proone;
+    MixerParams&   mx = p.mixer;
 
-    // --- Global & Stylophone ---
-    if (server.hasArg("ledMode")) appState.ledMode = server.arg("ledMode");
-    if (server.hasArg("engine")) {
-        String e = server.arg("engine");
-        SynthEngine next = ENGINE_MOOG;
-        if (e == "stylo")        next = ENGINE_STYLO;
-        else if (e == "juno")    next = ENGINE_JUNO;
-        else if (e == "odyssey") next = ENGINE_ODYSSEY;
-        else if (e == "proone")  next = ENGINE_PROONE;
-        if (p.engine != next) {
-            audioEngine.allNotesOff();
-            p.engine = next;
+    int  pendNote = -1, pendRel = -1, pendNoteOff = -2;
+    int  pendTrPlay = -1, pendTbPlay = -1, pendArpHold = -1;
+    bool needSynthOff = false;
+    bool paramsDirty  = false;
+
+    const int argc = server.args();
+    for (int i = 0; i < argc; ++i) {
+        const String& kStr = server.argName(i);
+        const String& vStr = server.arg(i);
+        const char* k = kStr.c_str();
+        const char* v = vStr.c_str();
+        if (!k || !*k) continue;
+
+        const char c0 = k[0];
+        if (c0 == 'j' && k[1] == '_') {
+            // --- Roland Juno-6/106 ---
+            const char* sub = k + 2;
+            paramsDirty = true;
+            if      (strcmp(sub, "range") == 0)    j.range    = static_cast<int8_t>(parseIntClamped(v, -1, 1, 0));
+            else if (strcmp(sub, "sqr") == 0)      j.sqr      = (atoi(v) != 0);
+            else if (strcmp(sub, "saw") == 0)      j.saw      = (atoi(v) != 0);
+            else if (strcmp(sub, "pwmm") == 0)     j.pwmMode  = (strcmp(v, "man") == 0) ? PWM_MAN : ((strcmp(v, "env") == 0) ? PWM_ENV : PWM_LFO);
+            else if (strcmp(sub, "pwm") == 0)      j.pwm      = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "sub") == 0)      j.sub      = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "noise") == 0)    j.noise    = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "lfoRate") == 0)  j.lfoRate  = parseFloatClamped(v, 0.1f, 30.0f, 3.0f);
+            else if (strcmp(sub, "lfoDelay") == 0) j.lfoDelay = static_cast<uint16_t>(parseIntClamped(v, 0, 2000, 0));
+            else if (strcmp(sub, "lfoDepth") == 0) j.lfoDepth = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "hpf") == 0)      j.hpf      = static_cast<uint8_t>(parseIntClamped(v, 0, 3, 1));
+            else if (strcmp(sub, "cutoff") == 0)   j.cutoff   = parseFloatClamped(v, 40.0f, 14000.0f, 2400.0f);
+            else if (strcmp(sub, "reso") == 0)     j.reso     = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "pol") == 0)      j.envPol   = (atoi(v) < 0) ? -1 : 1;
+            else if (strcmp(sub, "envMod") == 0)   j.envMod   = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "vcfLfo") == 0)   j.vcfLfo   = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "kybd") == 0)     j.kybd     = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "vca") == 0)      j.vcaGate  = (strcmp(v, "gate") == 0);
+            else if (strcmp(sub, "chorus") == 0)   j.chorus   = static_cast<uint8_t>(parseIntClamped(v, 0, 3, 0));
+            else if (strcmp(sub, "a") == 0)        j.a        = static_cast<uint16_t>(parseIntClamped(v, 1, 3000, 10));
+            else if (strcmp(sub, "d") == 0)        j.d        = static_cast<uint16_t>(parseIntClamped(v, 10, 4000, 300));
+            else if (strcmp(sub, "s") == 0)        j.s        = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 70));
+            else if (strcmp(sub, "r") == 0)        j.r        = static_cast<uint16_t>(parseIntClamped(v, 10, 4000, 400));
+            else if (strcmp(sub, "km") == 0)       j.keyMode  = (strcmp(v, "unison") == 0) ? JUNO_UNISON : ((strcmp(v, "poly2") == 0) ? JUNO_POLY2 : JUNO_POLY1);
+            else if (strcmp(sub, "porta") == 0)    j.porta    = static_cast<uint16_t>(parseIntClamped(v, 0, 600, 0));
+            else if (strcmp(sub, "bendDco") == 0)  j.bendDco  = static_cast<uint8_t>(parseIntClamped(v, 0, 12, 2));
+            else if (strcmp(sub, "bendVcf") == 0)  j.bendVcf  = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "modDco") == 0)   j.modDco   = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "modVcf") == 0)   j.modVcf   = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "modPwm") == 0)   j.modPwm   = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+        } else if (c0 == 'a' && k[1] == '_') {
+            // --- ARP Odyssey Rev 3 ---
+            const char* sub = k + 2;
+            paramsDirty = true;
+            if      (strcmp(sub, "lfoRate") == 0)      o.lfoRate      = parseFloatClamped(v, 0.2f, 20.0f, 5.0f);
+            else if (strcmp(sub, "lfoKeySync") == 0)   o.lfoKeySync   = (atoi(v) != 0);
+            else if (strcmp(sub, "lfoTempoSync") == 0) o.lfoTempoSync = (atoi(v) != 0);
+            else if (strcmp(sub, "sh1") == 0)          o.sh1          = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "sh1Src") == 0)       o.sh1Sqr       = (strcmp(v, "vco1_sqr") == 0);
+            else if (strcmp(sub, "sh2") == 0)          o.sh2          = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "sh2Src") == 0)       o.sh2Vco2      = (strcmp(v, "vco2_sqr") == 0);
+            else if (strcmp(sub, "shTrig") == 0)       o.shTrigKybd   = (strcmp(v, "kybd") == 0);
+            else if (strcmp(sub, "lag") == 0)          o.lag          = static_cast<uint16_t>(parseIntClamped(v, 0, 500, 0));
+            else if (strcmp(sub, "noiseType") == 0)    o.noisePink    = (strcmp(v, "pink") == 0);
+            else if (strcmp(sub, "porta") == 0)        o.porta        = static_cast<uint16_t>(parseIntClamped(v, 0, 600, 0));
+            else if (strcmp(sub, "duo") == 0)          o.duo          = (atoi(v) != 0);
+            else if (strcmp(sub, "v1Coarse") == 0)     o.v1Coarse     = static_cast<int8_t>(parseIntClamped(v, -24, 24, 0));
+            else if (strcmp(sub, "v1Fine") == 0)       o.v1Fine       = static_cast<int16_t>(parseIntClamped(v, -400, 400, 0));
+            else if (strcmp(sub, "v1Kybd") == 0)       o.v1Kybd       = (atoi(v) != 0);
+            else if (strcmp(sub, "v1Wav") == 0)        o.v1Wav        = (strcmp(v, "pulse") == 0) ? WAVE_PULSE_WIDE : WAVE_SAW;
+            else if (strcmp(sub, "v1Fm1") == 0)        o.v1Fm1        = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "v1Fm1Src") == 0)     o.v1Fm1Sqr     = (strcmp(v, "lfo_sqr") == 0);
+            else if (strcmp(sub, "v1Fm2") == 0)        o.v1Fm2        = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "v1Fm2Src") == 0)     o.v1Fm2Adsr    = (strcmp(v, "adsr") == 0);
+            else if (strcmp(sub, "v1Pw") == 0)         o.v1Pw         = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "v1Pwm") == 0)        o.v1Pwm        = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "v1PwmSrc") == 0)     o.v1PwmAdsr    = (strcmp(v, "adsr") == 0);
+            else if (strcmp(sub, "v2Coarse") == 0)     o.v2Coarse     = static_cast<int8_t>(parseIntClamped(v, -24, 24, 0));
+            else if (strcmp(sub, "v2Fine") == 0)       o.v2Fine       = static_cast<int16_t>(parseIntClamped(v, -400, 400, 0));
+            else if (strcmp(sub, "sync") == 0)         o.sync         = (atoi(v) != 0);
+            else if (strcmp(sub, "v2Wav") == 0)        o.v2Wav        = (strcmp(v, "pulse") == 0) ? WAVE_PULSE_WIDE : WAVE_SAW;
+            else if (strcmp(sub, "v2Fm1") == 0)        o.v2Fm1        = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "v2Fm1Src") == 0)     o.v2Fm1ShMix   = (strcmp(v, "sh_mix") == 0);
+            else if (strcmp(sub, "v2Fm2") == 0)        o.v2Fm2        = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "v2Fm2Src") == 0)     o.v2Fm2Adsr    = (strcmp(v, "adsr") == 0);
+            else if (strcmp(sub, "v2Pw") == 0)         o.v2Pw         = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "v2Pwm") == 0)        o.v2Pwm        = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "v2PwmSrc") == 0)     o.v2PwmAdsr    = (strcmp(v, "adsr") == 0);
+            else if (strcmp(sub, "m1") == 0 || strcmp(sub, "mV1") == 0) o.mV1 = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 80));
+            else if (strcmp(sub, "m2") == 0 || strcmp(sub, "mV2") == 0) o.mV2 = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 80));
+            else if (strcmp(sub, "mAux") == 0)         o.mAux         = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "auxSrc") == 0) {
+                if      (strcmp(v, "ring") == 0)  o.auxRing = true;
+                else if (strcmp(v, "noise") == 0) o.auxRing = false;
+                else if (strcmp(v, "pink") == 0)  { o.auxRing = false; o.noisePink = true; }
+                else if (strcmp(v, "white") == 0) { o.auxRing = false; o.noisePink = false; }
+            }
+            else if (strcmp(sub, "rev") == 0 || strcmp(sub, "vcfRev") == 0) o.vcfRev = static_cast<uint8_t>(parseIntClamped(v, 1, 3, 3));
+            else if (strcmp(sub, "cut") == 0)          o.cut          = parseFloatClamped(v, 16.0f, 16000.0f, 1800.0f);
+            else if (strcmp(sub, "res") == 0)          o.res          = static_cast<uint8_t>(parseIntClamped(v, 0, 95, 20));
+            else if (strcmp(sub, "vcfM0Src") == 0)     o.vcfM0ShMix   = (strcmp(v, "sh_mix") == 0);
+            else if (strcmp(sub, "kybd") == 0)         o.kybd         = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 50));
+            else if (strcmp(sub, "vcfM1Src") == 0)     o.vcfM1Src     = (strcmp(v, "lfo") == 0) ? 1 : 0;
+            else if (strcmp(sub, "vcfM1") == 0)        o.vcfM1        = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "vcfM2Src") == 0)     o.vcfM2Ar      = (strcmp(v, "ar") == 0);
+            else if (strcmp(sub, "vcfM2") == 0)        o.vcfM2        = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "hpf") == 0)          o.hpf          = parseFloatClamped(v, 16.0f, 16000.0f, 20.0f);
+            else if (strcmp(sub, "drive") == 0)        o.drive        = (atoi(v) != 0 || strcmp(v, "true") == 0);
+            else if (strcmp(sub, "vcaGain") == 0)      o.vcaGain      = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "vcaLvl") == 0)       o.vcaLvl       = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 100));
+            else if (strcmp(sub, "vcaEnv") == 0)       o.vcaAr        = (strcmp(v, "ar") == 0);
+            else if (strcmp(sub, "adsrTrig") == 0)     o.adsrLfoRpt   = (strcmp(v, "lfo") == 0);
+            else if (strcmp(sub, "arTrig") == 0)       o.arLfoRpt     = (strcmp(v, "lfo") == 0);
+            else if (strcmp(sub, "repeatMode") == 0)   o.autoRepeat   = (strcmp(v, "auto") == 0);
+            else if (strcmp(sub, "a") == 0)            o.a            = static_cast<uint16_t>(parseIntClamped(v, 1, 3000, 10));
+            else if (strcmp(sub, "d") == 0)            o.d            = static_cast<uint16_t>(parseIntClamped(v, 10, 4000, 300));
+            else if (strcmp(sub, "s") == 0)            o.s            = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 70));
+            else if (strcmp(sub, "r") == 0)            o.r            = static_cast<uint16_t>(parseIntClamped(v, 10, 4000, 300));
+            else if (strcmp(sub, "arA") == 0)          o.arA          = static_cast<uint16_t>(parseIntClamped(v, 1, 2000, 10));
+            else if (strcmp(sub, "arR") == 0)          o.arR          = static_cast<uint16_t>(parseIntClamped(v, 10, 3000, 300));
+        } else if (c0 == 'p' && k[1] == '_') {
+            // --- Sequential Circuits Pro-One ---
+            const char* sub = k + 2;
+            paramsDirty = true;
+            if      (strcmp(sub, "mFilAmt") == 0)   po.mFilAmt   = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "mFilWh") == 0)    po.mFilWh    = (atoi(v) != 0);
+            else if (strcmp(sub, "mOscBAmt") == 0)  po.mOscBAmt  = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "mOscBWh") == 0)   po.mOscBWh   = (atoi(v) != 0);
+            else if (strcmp(sub, "mLfoAmt") == 0)   po.mLfoAmt   = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "mLfoWh") == 0)    po.mLfoWh    = (atoi(v) != 0);
+            else if (strcmp(sub, "dAFreq") == 0)    po.dAFreq    = static_cast<uint8_t>(parseIntClamped(v, 0, 2, 0));
+            else if (strcmp(sub, "dAPw") == 0)      po.dAPw      = static_cast<uint8_t>(parseIntClamped(v, 0, 2, 0));
+            else if (strcmp(sub, "dBFreq") == 0)    po.dBFreq    = static_cast<uint8_t>(parseIntClamped(v, 0, 2, 0));
+            else if (strcmp(sub, "dBPw") == 0)      po.dBPw      = static_cast<uint8_t>(parseIntClamped(v, 0, 2, 0));
+            else if (strcmp(sub, "dFilt") == 0)     po.dFilt     = static_cast<uint8_t>(parseIntClamped(v, 0, 2, 0));
+            else if (strcmp(sub, "aFreq") == 0)     po.aFreq     = static_cast<int16_t>(parseIntClamped(v, -1200, 1200, 0));
+            else if (strcmp(sub, "aOct") == 0)      po.aOct      = static_cast<uint8_t>(parseIntClamped(v, 0, 3, 1));
+            else if (strcmp(sub, "aSaw") == 0)      po.aSaw      = (atoi(v) != 0);
+            else if (strcmp(sub, "aPulse") == 0)    po.aPulse    = (atoi(v) != 0);
+            else if (strcmp(sub, "aPw") == 0)       po.aPw       = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 50));
+            else if (strcmp(sub, "sync") == 0)      po.sync      = (atoi(v) != 0);
+            else if (strcmp(sub, "bFreq") == 0)     po.bFreq     = static_cast<int16_t>(parseIntClamped(v, -1200, 1200, 0));
+            else if (strcmp(sub, "bOct") == 0)      po.bOct      = static_cast<uint8_t>(parseIntClamped(v, 0, 3, 1));
+            else if (strcmp(sub, "bSaw") == 0)      po.bSaw      = (atoi(v) != 0);
+            else if (strcmp(sub, "bTri") == 0)      po.bTri      = (atoi(v) != 0);
+            else if (strcmp(sub, "bPulse") == 0)    po.bPulse    = (atoi(v) != 0);
+            else if (strcmp(sub, "bPw") == 0)       po.bPw       = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 50));
+            else if (strcmp(sub, "bLoFreq") == 0)   po.bLoFreq   = (atoi(v) != 0);
+            else if (strcmp(sub, "bKybd") == 0)     po.bKybd     = (atoi(v) != 0);
+            else if (strcmp(sub, "lfoRate") == 0)   po.lfoRate   = parseFloatClamped(v, 0.1f, 25.0f, 4.0f);
+            else if (strcmp(sub, "lfoSaw") == 0)    po.lfoSaw    = (atoi(v) != 0);
+            else if (strcmp(sub, "lfoTri") == 0)    po.lfoTri    = (atoi(v) != 0);
+            else if (strcmp(sub, "lfoSqr") == 0)    po.lfoSqr    = (atoi(v) != 0);
+            else if (strcmp(sub, "mixA") == 0)      po.mixA      = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 80));
+            else if (strcmp(sub, "mixB") == 0)      po.mixB      = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 80));
+            else if (strcmp(sub, "mixNoise") == 0)  po.mixNoise  = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "glide") == 0)     po.glide     = static_cast<uint16_t>(parseIntClamped(v, 0, 600, 0));
+            else if (strcmp(sub, "autoGlide") == 0) po.autoGlide = (atoi(v) != 0);
+            else if (strcmp(sub, "retrig") == 0)    po.retrig    = (atoi(v) != 0);
+            else if (strcmp(sub, "repeat") == 0)    po.repeat    = (atoi(v) != 0);
+            else if (strcmp(sub, "drone") == 0)     po.drone     = (atoi(v) != 0);
+            else if (strcmp(sub, "cut") == 0)       po.cut       = parseFloatClamped(v, 30.0f, 15000.0f, 1800.0f);
+            else if (strcmp(sub, "res") == 0)       po.res       = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 20));
+            else if (strcmp(sub, "envAmt") == 0)    po.envAmt    = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 50));
+            else if (strcmp(sub, "kybd") == 0)      po.kybd      = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 50));
+            else if (strcmp(sub, "fA") == 0)        po.fA        = static_cast<uint16_t>(parseIntClamped(v, 2, 2000, 5));
+            else if (strcmp(sub, "fD") == 0)        po.fD        = static_cast<uint16_t>(parseIntClamped(v, 15, 3000, 250));
+            else if (strcmp(sub, "fS") == 0)        po.fS        = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 30));
+            else if (strcmp(sub, "fR") == 0)        po.fR        = static_cast<uint16_t>(parseIntClamped(v, 15, 3000, 250));
+            else if (strcmp(sub, "aA") == 0)        po.aA        = static_cast<uint16_t>(parseIntClamped(v, 2, 2000, 5));
+            else if (strcmp(sub, "aD") == 0)        po.aD        = static_cast<uint16_t>(parseIntClamped(v, 15, 3000, 250));
+            else if (strcmp(sub, "aS") == 0)        po.aS        = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 75));
+            else if (strcmp(sub, "aR") == 0)        po.aR        = static_cast<uint16_t>(parseIntClamped(v, 15, 3000, 200));
+            else if (strcmp(sub, "vol") == 0)       po.vol       = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 80));
+            else if (strcmp(sub, "tune") == 0)      po.tune      = static_cast<int8_t>(parseIntClamped(v, -100, 100, 0));
+            else if (strcmp(sub, "pitchWh") == 0)   p.pitchBend  = parseFloatClamped(v, -100.0f, 100.0f, 0.0f) * 0.01f;
+            else if (strcmp(sub, "modWh") == 0)     p.modWheel   = parseFloatClamped(v, 0.0f, 100.0f, 0.0f) * 0.01f;
+        } else if (c0 == 'm' && k[1] == 'x' && k[2] == '_') {
+            // --- Mixer + Drive + Reverb + Compresseur Master + Sidechain Kick ---
+            const char* sub = k + 3;
+            paramsDirty = true;
+            if      (strcmp(sub, "synth_v") == 0)      mx.synth.vol    = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 80));
+            else if (strcmp(sub, "synth_drive") == 0)  mx.synth.drive  = (atoi(v) != 0);
+            else if (strcmp(sub, "synth_reverb") == 0) mx.synth.reverb = (atoi(v) != 0);
+            else if (strcmp(sub, "synth_m") == 0)      mx.synth.mute   = (atoi(v) != 0);
+            else if (strcmp(sub, "tb_v") == 0)         mx.tb.vol       = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 75));
+            else if (strcmp(sub, "tb_drive") == 0)     mx.tb.drive     = (atoi(v) != 0);
+            else if (strcmp(sub, "tb_reverb") == 0)    mx.tb.reverb    = (atoi(v) != 0);
+            else if (strcmp(sub, "tb_m") == 0)         mx.tb.mute      = (atoi(v) != 0);
+            else if (strcmp(sub, "tr_v") == 0)         mx.tr.vol       = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 85));
+            else if (strcmp(sub, "tr_drive") == 0)     mx.tr.drive     = (atoi(v) != 0);
+            else if (strcmp(sub, "tr_reverb") == 0)    mx.tr.reverb    = (atoi(v) != 0);
+            else if (strcmp(sub, "tr_m") == 0)         mx.tr.mute      = (atoi(v) != 0);
+            else if (strcmp(sub, "dm") == 0)           mx.driveMode    = parseDriveMode(v);
+            else if (strcmp(sub, "drive") == 0)        mx.drive        = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 55));
+            else if (strcmp(sub, "reverb") == 0)       mx.reverb       = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 35));
+            else if (strcmp(sub, "master") == 0)       mx.master       = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 85));
+            else if (strcmp(sub, "compOn") == 0)       mx.compOn       = (atoi(v) != 0);
+            else if (strcmp(sub, "compThresh") == 0)   mx.compThresh   = parseFloatClamped(v, -36.0f, 0.0f, -14.0f);
+            else if (strcmp(sub, "compRatio") == 0)    mx.compRatio    = parseFloatClamped(v, 1.0f, 20.0f, 2.5f);
+            else if (strcmp(sub, "compAtk") == 0)      mx.compAtkMs    = parseFloatClamped(v, 1.0f, 80.0f, 25.0f);
+            else if (strcmp(sub, "compRel") == 0)      mx.compRelMs    = parseFloatClamped(v, 40.0f, 500.0f, 160.0f);
+            else if (strcmp(sub, "compMakeup") == 0)   mx.compMakeupDb = parseFloatClamped(v, 0.0f, 12.0f, 2.0f);
+            else if (strcmp(sub, "scDepth") == 0)      mx.scDepth      = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(sub, "scRel") == 0)        mx.scRelMs      = parseFloatClamped(v, 60.0f, 450.0f, 160.0f);
+            else if (strcmp(sub, "scSynth") == 0)      mx.scSynth      = (atoi(v) != 0);
+            else if (strcmp(sub, "scTb") == 0)         mx.scTb         = (atoi(v) != 0);
+        } else if (c0 == 't' && (k[1] == 'b' || k[1] == 'r')) {
+            // --- TB-303 & TR-808/909 ---
+            if      (strcmp(k, "tbPlay") == 0)    pendTbPlay = (atoi(v) != 0) ? 1 : 0;
+            else if (strcmp(k, "trPlay") == 0)    pendTrPlay = (atoi(v) != 0) ? 1 : 0;
+            else {
+                paramsDirty = true;
+                if      (strcmp(k, "tbWave") == 0)    p.tb.square  = (strcmp(v, "square") == 0);
+                else if (strcmp(k, "tb_tune") == 0)   p.tb.tune    = static_cast<int8_t>(parseIntClamped(v, -12, 12, 0));
+                else if (strcmp(k, "tb_cutoff") == 0) p.tb.cutoff  = parseFloatClamped(v, 80.0f, 6000.0f, 700.0f);
+                else if (strcmp(k, "tb_reso") == 0)   p.tb.reso    = static_cast<uint8_t>(parseIntClamped(v, 0, 96, 65));
+                else if (strcmp(k, "tb_envMod") == 0) p.tb.envMod  = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 75));
+                else if (strcmp(k, "tb_decay") == 0)  p.tb.decay   = static_cast<uint16_t>(parseIntClamped(v, 50, 1200, 320));
+                else if (strcmp(k, "tb_accent") == 0) p.tb.accent  = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 70));
+                else if (strcmp(k, "tb_tr") == 0) {
+                    if (strcmp(v, "off") == 0) { p.tb.transposeOn = false; p.tb.transposeSt = 0; }
+                    else { p.tb.transposeOn = true; p.tb.transposeSt = static_cast<int8_t>(parseIntClamped(v, -12, 24, 0)); }
+                }
+                else if (strcmp(k, "trModel") == 0)   p.tr.is909   = (strcmp(v, "909") == 0);
+                else if (strcmp(k, "trShuffle") == 0) p.tr.shuffle = static_cast<uint8_t>(parseIntClamped(v, 0, 60, 0));
+                else if (strcmp(k, "trAccent") == 0)  p.tr.accent  = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 65));
+            }
+        } else if (c0 == 'a' && k[1] == 'r' && k[2] == 'p') {
+            // --- Arpégiateur Universel ---
+            if (strcmp(k, "arpHold") == 0) {
+                pendArpHold = (atoi(v) != 0) ? 1 : 0;
+            } else {
+                paramsDirty = true;
+                if (strcmp(k, "arpOn") == 0) {
+                    bool on = (atoi(v) != 0);
+                    p.arpMod.on = on;
+                    if (!on) needSynthOff = true;
+                }
+                else if (strcmp(k, "arp_chord") == 0) p.arpMod.chord = parseArpChord(v);
+                else if (strcmp(k, "arp_inv") == 0)   p.arpMod.inv   = static_cast<uint8_t>(parseIntClamped(v, 0, 3, 0));
+                else if (strcmp(k, "arp_octs") == 0)  p.arpMod.octs  = static_cast<uint8_t>(parseIntClamped(v, 1, 3, 2));
+                else if (strcmp(k, "arp_dir") == 0)   p.arpMod.dir   = parseArpDir(v);
+                else if (strcmp(k, "arp_div") == 0)   p.arpMod.div   = parseArpDiv(v);
+                else if (strcmp(k, "arp_gate") == 0)  p.arpMod.gate  = static_cast<uint8_t>(parseIntClamped(v, 20, 100, 65));
+            }
+        } else if (strcmp(k, "note") == 0) {
+            pendNote = parseIntClamped(v, 0, 19, 0);
+        } else if (strcmp(k, "rel") == 0) {
+            pendRel = parseIntClamped(v, -1, 19, -1);
+        } else if (strcmp(k, "noteOff") == 0) {
+            pendNoteOff = parseIntClamped(v, -1, 19, -1);
+        } else if (strcmp(k, "ledMode") == 0) {
+            appState.ledMode = parseLedMode(v);
+        } else if (strcmp(k, "engine") == 0) {
+            SynthEngine next = ENGINE_MOOG;
+            if      (strcmp(v, "stylo") == 0)   next = ENGINE_STYLO;
+            else if (strcmp(v, "juno") == 0)    next = ENGINE_JUNO;
+            else if (strcmp(v, "odyssey") == 0) next = ENGINE_ODYSSEY;
+            else if (strcmp(v, "proone") == 0)  next = ENGINE_PROONE;
+            if (p.engine != next) {
+                needSynthOff = true;
+                p.engine = next;
+                paramsDirty = true;
+            }
+        } else {
+            // --- Global, Stylophone & Minimoog / Model D ---
+            paramsDirty = true;
+            if      (strcmp(k, "octave") == 0)     p.octave        = static_cast<int8_t>(parseIntClamped(v, -2, 2, 0));
+            else if (strcmp(k, "wave") == 0)       p.styloWave     = static_cast<uint8_t>(parseIntClamped(v, 0, 2, 0));
+            else if (strcmp(k, "vibrato") == 0)    p.styloVibrato  = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(k, "bpm") == 0)        p.bpm           = static_cast<float>(parseIntClamped(v, 60, 180, 120));
+            else if (strcmp(k, "pitchBend") == 0)  p.pitchBend     = parseFloatClamped(v, -100.0f, 100.0f, 0.0f) * 0.01f;
+            else if (strcmp(k, "modWheel") == 0)   p.modWheel      = parseFloatClamped(v, 0.0f, 100.0f, 0.0f) * 0.01f;
+            else if (strcmp(k, "o1Range") == 0)    m.o1Range       = parseMoogRange(v);
+            else if (strcmp(k, "o2Range") == 0)    m.o2Range       = parseMoogRange(v);
+            else if (strcmp(k, "o3Range") == 0)    m.o3Range       = parseMoogRange(v);
+            else if (strcmp(k, "o1Wave") == 0)     m.o1Wave        = parseWave(v);
+            else if (strcmp(k, "o2Wave") == 0)     m.o2Wave        = parseWave(v);
+            else if (strcmp(k, "o3Wave") == 0)     m.o3Wave        = parseWave(v);
+            else if (strcmp(k, "o1Vol") == 0)      m.o1Vol         = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 80));
+            else if (strcmp(k, "o2Vol") == 0)      m.o2Vol         = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 80));
+            else if (strcmp(k, "o3Vol") == 0)      m.o3Vol         = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(k, "o1On") == 0)       m.o1On          = (atoi(v) != 0);
+            else if (strcmp(k, "o2On") == 0)       m.o2On          = (atoi(v) != 0);
+            else if (strcmp(k, "o3On") == 0)       m.o3On          = (atoi(v) != 0);
+            else if (strcmp(k, "o2Detune") == 0)   m.o2Detune      = static_cast<int16_t>(parseIntClamped(v, -1200, 1200, 0));
+            else if (strcmp(k, "o3Detune") == 0)   m.o3Detune      = static_cast<int16_t>(parseIntClamped(v, -1200, 1200, 0));
+            else if (strcmp(k, "o3KbCtrl") == 0)   m.o3KbCtrl      = (atoi(v) != 0);
+            else if (strcmp(k, "noiseOn") == 0)    m.noiseOn       = (atoi(v) != 0);
+            else if (strcmp(k, "noiseVol") == 0)   m.noiseVol      = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(k, "noiseType") == 0)  m.noisePink     = (strcmp(v, "pink") == 0);
+            else if (strcmp(k, "overload") == 0)   m.overload      = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(k, "glide") == 0)      m.glide         = static_cast<uint16_t>(parseIntClamped(v, 0, 1000, 0));
+            else if (strcmp(k, "lfoRate") == 0)    m.lfoRate       = parseFloatClamped(v, 0.1f, 200.0f, 5.0f);
+            else if (strcmp(k, "lfoWave") == 0)    m.lfoSquare     = (strcmp(v, "square") == 0);
+            else if (strcmp(k, "lfoDepth") == 0)   m.lfoDepth      = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 0));
+            else if (strcmp(k, "oscMod") == 0)     m.oscMod        = (atoi(v) != 0);
+            else if (strcmp(k, "modSrcA") == 0)    m.modSrcFeg     = (strcmp(v, "feg") == 0);
+            else if (strcmp(k, "modSrcB") == 0)    m.modSrcNoise   = (strcmp(v, "noise") == 0);
+            else if (strcmp(k, "modMix") == 0)     m.modMix        = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 50));
+            else if (strcmp(k, "filterMode") == 0) m.filterHp      = (strcmp(v, "highpass") == 0);
+            else if (strcmp(k, "filterMod") == 0)  m.filterMod     = (atoi(v) != 0);
+            else if (strcmp(k, "kbCtrl1") == 0)    m.kbCtrl1       = (atoi(v) != 0);
+            else if (strcmp(k, "kbCtrl2") == 0)    m.kbCtrl2       = (atoi(v) != 0);
+            else if (strcmp(k, "fDecayOn") == 0)   m.fDecayOn      = (atoi(v) != 0);
+            else if (strcmp(k, "lDecayOn") == 0)   m.lDecayOn      = (atoi(v) != 0);
+            else if (strcmp(k, "cutoff") == 0)     m.cutoff        = parseFloatClamped(v, 40.0f, 14000.0f, 1200.0f);
+            else if (strcmp(k, "reso") == 0)       m.reso          = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 30));
+            else if (strcmp(k, "contour") == 0)    m.contour       = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 50));
+            else if (strcmp(k, "fAttack") == 0)    m.fAttack       = static_cast<uint16_t>(parseIntClamped(v, 1, 3000, 5));
+            else if (strcmp(k, "fDecay") == 0)     m.fDecay        = static_cast<uint16_t>(parseIntClamped(v, 10, 4000, 300));
+            else if (strcmp(k, "fSustain") == 0)   m.fSustain      = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 30));
+            else if (strcmp(k, "attack") == 0)     m.attack        = static_cast<uint16_t>(parseIntClamped(v, 1, 3000, 5));
+            else if (strcmp(k, "decay") == 0)      m.decay         = static_cast<uint16_t>(parseIntClamped(v, 10, 4000, 300));
+            else if (strcmp(k, "sustain") == 0)    m.sustain       = static_cast<uint8_t>(parseIntClamped(v, 0, 100, 70));
         }
     }
-    if (server.hasArg("octave"))  p.octave       = static_cast<int8_t>(constrain(server.arg("octave").toInt(), -2, 2));
-    if (server.hasArg("wave"))    p.styloWave    = static_cast<uint8_t>(constrain(server.arg("wave").toInt(), 0, 2));
-    if (server.hasArg("vibrato")) p.styloVibrato = static_cast<uint8_t>(constrain(server.arg("vibrato").toInt(), 0, 100));
-    if (server.hasArg("bpm"))       p.bpm       = static_cast<float>(constrain(server.arg("bpm").toInt(), 60, 180));
-    if (server.hasArg("pitchBend")) p.pitchBend = constrain(server.arg("pitchBend").toFloat() * 0.01f, -1.0f, 1.0f);
-    if (server.hasArg("modWheel"))  p.modWheel  = constrain(server.arg("modWheel").toFloat() * 0.01f, 0.0f, 1.0f);
 
-    // --- Clavier temps réel ---
-    if (server.hasArg("note")) {
-        uint8_t idx = static_cast<uint8_t>(constrain(server.arg("note").toInt(), 0, 19));
-        appState.lastNote = idx;
+    // Commit atomique des paramètres vers Core 1 avant d'émettre les événements temps réel
+    if (paramsDirty) audioEngine.commitParams();
+    if (needSynthOff) audioEngine.synthAllNotesOff();
+    if (pendArpHold >= 0) audioEngine.setArpHold(pendArpHold != 0);
+    if (pendTrPlay  >= 0) audioEngine.setTrPlay(pendTrPlay != 0);
+    if (pendTbPlay  >= 0) audioEngine.setTbPlay(pendTbPlay != 0);
+    if (pendNote >= 0) {
+        appState.lastNote = static_cast<uint8_t>(pendNote);
         appState.noteFlashUntil = millis() + 180;
-        audioEngine.noteOn(idx);
+        audioEngine.noteOn(static_cast<uint8_t>(pendNote));
     }
-    if (server.hasArg("noteOff")) {
-        int idx = server.arg("noteOff").toInt();
-        if (idx < 0 || idx > 19) audioEngine.allNotesOff();
-        else audioEngine.noteOff(static_cast<uint8_t>(idx));
+    if (pendRel >= 0 && pendRel <= 19) {
+        audioEngine.noteOff(static_cast<uint8_t>(pendRel));
     }
-
-    // --- Minimoog / Model D ---
-    MoogParams& m = p.moog;
-    if (server.hasArg("o1Range"))   m.o1Range   = static_cast<int8_t>(server.arg("o1Range").toInt());
-    if (server.hasArg("o2Range"))   m.o2Range   = static_cast<int8_t>(server.arg("o2Range").toInt());
-    if (server.hasArg("o3Range"))   m.o3Range   = static_cast<int8_t>(server.arg("o3Range").toInt());
-    if (server.hasArg("o1Wave"))    m.o1Wave    = parseWave(server.arg("o1Wave"));
-    if (server.hasArg("o2Wave"))    m.o2Wave    = parseWave(server.arg("o2Wave"));
-    if (server.hasArg("o3Wave"))    m.o3Wave    = parseWave(server.arg("o3Wave"));
-    if (server.hasArg("o1Vol"))     m.o1Vol     = static_cast<uint8_t>(constrain(server.arg("o1Vol").toInt(), 0, 100));
-    if (server.hasArg("o2Vol"))     m.o2Vol     = static_cast<uint8_t>(constrain(server.arg("o2Vol").toInt(), 0, 100));
-    if (server.hasArg("o3Vol"))     m.o3Vol     = static_cast<uint8_t>(constrain(server.arg("o3Vol").toInt(), 0, 100));
-    if (server.hasArg("o1On"))      m.o1On      = (server.arg("o1On").toInt() != 0);
-    if (server.hasArg("o2On"))      m.o2On      = (server.arg("o2On").toInt() != 0);
-    if (server.hasArg("o3On"))      m.o3On      = (server.arg("o3On").toInt() != 0);
-    if (server.hasArg("o2Detune"))  m.o2Detune  = static_cast<int16_t>(constrain(server.arg("o2Detune").toInt(), -1200, 1200));
-    if (server.hasArg("o3Detune"))  m.o3Detune  = static_cast<int16_t>(constrain(server.arg("o3Detune").toInt(), -1200, 1200));
-    if (server.hasArg("o3KbCtrl"))  m.o3KbCtrl  = (server.arg("o3KbCtrl").toInt() != 0);
-    if (server.hasArg("noiseOn"))   m.noiseOn   = (server.arg("noiseOn").toInt() != 0);
-    if (server.hasArg("noiseVol"))  m.noiseVol  = static_cast<uint8_t>(constrain(server.arg("noiseVol").toInt(), 0, 100));
-    if (server.hasArg("noiseType")) m.noisePink = (server.arg("noiseType") == "pink");
-    if (server.hasArg("overload"))  m.overload  = static_cast<uint8_t>(constrain(server.arg("overload").toInt(), 0, 100));
-    if (server.hasArg("glide"))     m.glide     = static_cast<uint16_t>(constrain(server.arg("glide").toInt(), 0, 1000));
-    if (server.hasArg("lfoRate"))   m.lfoRate   = constrain(server.arg("lfoRate").toFloat(), 0.1f, 200.0f);
-    if (server.hasArg("lfoWave"))   m.lfoSquare = (server.arg("lfoWave") == "square");
-    if (server.hasArg("lfoDepth"))  m.lfoDepth  = static_cast<uint8_t>(constrain(server.arg("lfoDepth").toInt(), 0, 100));
-    if (server.hasArg("oscMod"))    m.oscMod    = (server.arg("oscMod").toInt() != 0);
-    if (server.hasArg("modSrcA"))   m.modSrcFeg = (server.arg("modSrcA") == "feg");
-    if (server.hasArg("modSrcB"))   m.modSrcNoise = (server.arg("modSrcB") == "noise");
-    if (server.hasArg("modMix"))    m.modMix    = static_cast<uint8_t>(constrain(server.arg("modMix").toInt(), 0, 100));
-    if (server.hasArg("filterMode")) m.filterHp = (server.arg("filterMode") == "highpass");
-    if (server.hasArg("filterMod")) m.filterMod = (server.arg("filterMod").toInt() != 0);
-    if (server.hasArg("kbCtrl1"))   m.kbCtrl1   = (server.arg("kbCtrl1").toInt() != 0);
-    if (server.hasArg("kbCtrl2"))   m.kbCtrl2   = (server.arg("kbCtrl2").toInt() != 0);
-    if (server.hasArg("fDecayOn"))  m.fDecayOn  = (server.arg("fDecayOn").toInt() != 0);
-    if (server.hasArg("lDecayOn"))  m.lDecayOn  = (server.arg("lDecayOn").toInt() != 0);
-    if (server.hasArg("cutoff"))    m.cutoff    = constrain(server.arg("cutoff").toFloat(), 40.0f, 14000.0f);
-    if (server.hasArg("reso"))      m.reso      = static_cast<uint8_t>(constrain(server.arg("reso").toInt(), 0, 100));
-    if (server.hasArg("contour"))   m.contour   = static_cast<uint8_t>(constrain(server.arg("contour").toInt(), 0, 100));
-    if (server.hasArg("fAttack"))   m.fAttack   = static_cast<uint16_t>(constrain(server.arg("fAttack").toInt(), 1, 3000));
-    if (server.hasArg("fDecay"))    m.fDecay    = static_cast<uint16_t>(constrain(server.arg("fDecay").toInt(), 10, 4000));
-    if (server.hasArg("fSustain"))  m.fSustain  = static_cast<uint8_t>(constrain(server.arg("fSustain").toInt(), 0, 100));
-    if (server.hasArg("attack"))    m.attack    = static_cast<uint16_t>(constrain(server.arg("attack").toInt(), 1, 3000));
-    if (server.hasArg("decay"))     m.decay     = static_cast<uint16_t>(constrain(server.arg("decay").toInt(), 10, 4000));
-    if (server.hasArg("sustain"))   m.sustain   = static_cast<uint8_t>(constrain(server.arg("sustain").toInt(), 0, 100));
-
-    // --- Roland Juno-6/106 ---
-    JunoParams& j = p.juno;
-    if (server.hasArg("j_range"))    j.range    = static_cast<int8_t>(constrain(server.arg("j_range").toInt(), -1, 1));
-    if (server.hasArg("j_sqr"))      j.sqr      = (server.arg("j_sqr").toInt() != 0);
-    if (server.hasArg("j_saw"))      j.saw      = (server.arg("j_saw").toInt() != 0);
-    if (server.hasArg("j_pwmm")) {
-        String pm = server.arg("j_pwmm");
-        j.pwmMode = (pm == "man") ? PWM_MAN : ((pm == "env") ? PWM_ENV : PWM_LFO);
+    if (pendNoteOff != -2) {
+        if (pendNoteOff < 0 || pendNoteOff > 19) audioEngine.releaseAllKeys();
+        else audioEngine.noteOff(static_cast<uint8_t>(pendNoteOff));
     }
-    if (server.hasArg("j_pwm"))      j.pwm      = static_cast<uint8_t>(constrain(server.arg("j_pwm").toInt(), 0, 100));
-    if (server.hasArg("j_sub"))      j.sub      = static_cast<uint8_t>(constrain(server.arg("j_sub").toInt(), 0, 100));
-    if (server.hasArg("j_noise"))    j.noise    = static_cast<uint8_t>(constrain(server.arg("j_noise").toInt(), 0, 100));
-    if (server.hasArg("j_lfoRate"))  j.lfoRate  = constrain(server.arg("j_lfoRate").toFloat(), 0.1f, 30.0f);
-    if (server.hasArg("j_lfoDelay")) j.lfoDelay = static_cast<uint16_t>(constrain(server.arg("j_lfoDelay").toInt(), 0, 2000));
-    if (server.hasArg("j_lfoDepth")) j.lfoDepth = static_cast<uint8_t>(constrain(server.arg("j_lfoDepth").toInt(), 0, 100));
-    if (server.hasArg("j_hpf"))      j.hpf      = static_cast<uint8_t>(constrain(server.arg("j_hpf").toInt(), 0, 3));
-    if (server.hasArg("j_cutoff"))   j.cutoff   = constrain(server.arg("j_cutoff").toFloat(), 40.0f, 14000.0f);
-    if (server.hasArg("j_reso"))     j.reso     = static_cast<uint8_t>(constrain(server.arg("j_reso").toInt(), 0, 100));
-    if (server.hasArg("j_pol"))      j.envPol   = (server.arg("j_pol").toInt() < 0) ? -1 : 1;
-    if (server.hasArg("j_envMod"))   j.envMod   = static_cast<uint8_t>(constrain(server.arg("j_envMod").toInt(), 0, 100));
-    if (server.hasArg("j_vcfLfo"))   j.vcfLfo   = static_cast<uint8_t>(constrain(server.arg("j_vcfLfo").toInt(), 0, 100));
-    if (server.hasArg("j_kybd"))     j.kybd     = static_cast<uint8_t>(constrain(server.arg("j_kybd").toInt(), 0, 100));
-    if (server.hasArg("j_vca"))      j.vcaGate  = (server.arg("j_vca") == "gate");
-    if (server.hasArg("j_chorus"))   j.chorus   = static_cast<uint8_t>(constrain(server.arg("j_chorus").toInt(), 0, 3));
-    if (server.hasArg("j_a"))        j.a        = static_cast<uint16_t>(constrain(server.arg("j_a").toInt(), 1, 3000));
-    if (server.hasArg("j_d"))        j.d        = static_cast<uint16_t>(constrain(server.arg("j_d").toInt(), 10, 4000));
-    if (server.hasArg("j_s"))        j.s        = static_cast<uint8_t>(constrain(server.arg("j_s").toInt(), 0, 100));
-    if (server.hasArg("j_r"))        j.r        = static_cast<uint16_t>(constrain(server.arg("j_r").toInt(), 10, 4000));
-    if (server.hasArg("j_km")) {
-        String km = server.arg("j_km");
-        j.keyMode = (km == "unison") ? JUNO_UNISON : ((km == "poly2") ? JUNO_POLY2 : JUNO_POLY1);
-    }
-    if (server.hasArg("j_porta"))    j.porta    = static_cast<uint16_t>(constrain(server.arg("j_porta").toInt(), 0, 600));
-    if (server.hasArg("j_bendDco"))  j.bendDco  = static_cast<uint8_t>(constrain(server.arg("j_bendDco").toInt(), 0, 12));
-    if (server.hasArg("j_bendVcf"))  j.bendVcf  = static_cast<uint8_t>(constrain(server.arg("j_bendVcf").toInt(), 0, 100));
-    if (server.hasArg("j_modDco"))   j.modDco   = static_cast<uint8_t>(constrain(server.arg("j_modDco").toInt(), 0, 100));
-    if (server.hasArg("j_modVcf"))   j.modVcf   = static_cast<uint8_t>(constrain(server.arg("j_modVcf").toInt(), 0, 100));
-    if (server.hasArg("j_modPwm"))   j.modPwm   = static_cast<uint8_t>(constrain(server.arg("j_modPwm").toInt(), 0, 100));
-
-    // --- ARP Odyssey Rev 3 / Behringer (Miroir 1:1 de tous les contrôles de la façade) ---
-    OdysseyParams& o = p.odyssey;
-    if (server.hasArg("a_lfoRate"))      o.lfoRate      = constrain(server.arg("a_lfoRate").toFloat(), 0.2f, 20.0f);
-    if (server.hasArg("a_lfoKeySync"))   o.lfoKeySync   = (server.arg("a_lfoKeySync").toInt() != 0);
-    if (server.hasArg("a_lfoTempoSync")) o.lfoTempoSync = (server.arg("a_lfoTempoSync").toInt() != 0);
-    if (server.hasArg("a_sh1"))          o.sh1          = static_cast<uint8_t>(constrain(server.arg("a_sh1").toInt(), 0, 100));
-    if (server.hasArg("a_sh1Src"))       o.sh1Sqr       = (server.arg("a_sh1Src") == "vco1_sqr");
-    if (server.hasArg("a_sh2"))          o.sh2          = static_cast<uint8_t>(constrain(server.arg("a_sh2").toInt(), 0, 100));
-    if (server.hasArg("a_sh2Src"))       o.sh2Vco2      = (server.arg("a_sh2Src") == "vco2_sqr");
-    if (server.hasArg("a_shTrig"))       o.shTrigKybd   = (server.arg("a_shTrig") == "kybd");
-    if (server.hasArg("a_lag"))          o.lag          = static_cast<uint16_t>(constrain(server.arg("a_lag").toInt(), 0, 500));
-    if (server.hasArg("a_noiseType"))    o.noisePink    = (server.arg("a_noiseType") == "pink");
-    if (server.hasArg("a_porta"))        o.porta        = static_cast<uint16_t>(constrain(server.arg("a_porta").toInt(), 0, 600));
-    if (server.hasArg("a_duo"))          o.duo          = (server.arg("a_duo").toInt() != 0);
-
-    if (server.hasArg("a_v1Coarse"))     o.v1Coarse     = static_cast<int8_t>(constrain(server.arg("a_v1Coarse").toInt(), -24, 24));
-    if (server.hasArg("a_v1Fine"))       o.v1Fine       = static_cast<int16_t>(constrain(server.arg("a_v1Fine").toInt(), -400, 400));
-    if (server.hasArg("a_v1Kybd"))       o.v1Kybd       = (server.arg("a_v1Kybd").toInt() != 0);
-    if (server.hasArg("a_v1Wav"))        o.v1Wav        = (server.arg("a_v1Wav") == "pulse") ? WAVE_PULSE_WIDE : WAVE_SAW;
-    if (server.hasArg("a_v1Fm1"))        o.v1Fm1        = static_cast<uint8_t>(constrain(server.arg("a_v1Fm1").toInt(), 0, 100));
-    if (server.hasArg("a_v1Fm1Src"))     o.v1Fm1Sqr     = (server.arg("a_v1Fm1Src") == "lfo_sqr");
-    if (server.hasArg("a_v1Fm2"))        o.v1Fm2        = static_cast<uint8_t>(constrain(server.arg("a_v1Fm2").toInt(), 0, 100));
-    if (server.hasArg("a_v1Fm2Src"))     o.v1Fm2Adsr    = (server.arg("a_v1Fm2Src") == "adsr");
-    if (server.hasArg("a_v1Pw"))         o.v1Pw         = static_cast<uint8_t>(constrain(server.arg("a_v1Pw").toInt(), 0, 100));
-    if (server.hasArg("a_v1Pwm"))        o.v1Pwm        = static_cast<uint8_t>(constrain(server.arg("a_v1Pwm").toInt(), 0, 100));
-    if (server.hasArg("a_v1PwmSrc"))     o.v1PwmAdsr    = (server.arg("a_v1PwmSrc") == "adsr");
-
-    if (server.hasArg("a_v2Coarse"))     o.v2Coarse     = static_cast<int8_t>(constrain(server.arg("a_v2Coarse").toInt(), -24, 24));
-    if (server.hasArg("a_v2Fine"))       o.v2Fine       = static_cast<int16_t>(constrain(server.arg("a_v2Fine").toInt(), -400, 400));
-    if (server.hasArg("a_sync"))         o.sync         = (server.arg("a_sync").toInt() != 0);
-    if (server.hasArg("a_v2Wav"))        o.v2Wav        = (server.arg("a_v2Wav") == "pulse") ? WAVE_PULSE_WIDE : WAVE_SAW;
-    if (server.hasArg("a_v2Fm1"))        o.v2Fm1        = static_cast<uint8_t>(constrain(server.arg("a_v2Fm1").toInt(), 0, 100));
-    if (server.hasArg("a_v2Fm1Src"))     o.v2Fm1ShMix   = (server.arg("a_v2Fm1Src") == "sh_mix");
-    if (server.hasArg("a_v2Fm2"))        o.v2Fm2        = static_cast<uint8_t>(constrain(server.arg("a_v2Fm2").toInt(), 0, 100));
-    if (server.hasArg("a_v2Fm2Src"))     o.v2Fm2Adsr    = (server.arg("a_v2Fm2Src") == "adsr");
-    if (server.hasArg("a_v2Pw"))         o.v2Pw         = static_cast<uint8_t>(constrain(server.arg("a_v2Pw").toInt(), 0, 100));
-    if (server.hasArg("a_v2Pwm"))        o.v2Pwm        = static_cast<uint8_t>(constrain(server.arg("a_v2Pwm").toInt(), 0, 100));
-    if (server.hasArg("a_v2PwmSrc"))     o.v2PwmAdsr    = (server.arg("a_v2PwmSrc") == "adsr");
-
-    if (server.hasArg("a_m1"))           o.mV1          = static_cast<uint8_t>(constrain(server.arg("a_m1").toInt(), 0, 100));
-    if (server.hasArg("a_mV1"))          o.mV1          = static_cast<uint8_t>(constrain(server.arg("a_mV1").toInt(), 0, 100));
-    if (server.hasArg("a_m2"))           o.mV2          = static_cast<uint8_t>(constrain(server.arg("a_m2").toInt(), 0, 100));
-    if (server.hasArg("a_mV2"))          o.mV2          = static_cast<uint8_t>(constrain(server.arg("a_mV2").toInt(), 0, 100));
-    if (server.hasArg("a_mAux"))         o.mAux         = static_cast<uint8_t>(constrain(server.arg("a_mAux").toInt(), 0, 100));
-    if (server.hasArg("a_auxSrc")) {
-        String as = server.arg("a_auxSrc");
-        if (as == "ring")       o.auxRing = true;
-        else if (as == "noise") o.auxRing = false;
-        else if (as == "pink")  { o.auxRing = false; o.noisePink = true; }
-        else if (as == "white") { o.auxRing = false; o.noisePink = false; }
-    }
-    if (server.hasArg("a_rev"))          o.vcfRev       = static_cast<uint8_t>(constrain(server.arg("a_rev").toInt(), 1, 3));
-    if (server.hasArg("a_vcfRev"))       o.vcfRev       = static_cast<uint8_t>(constrain(server.arg("a_vcfRev").toInt(), 1, 3));
-    if (server.hasArg("a_cut"))          o.cut          = constrain(server.arg("a_cut").toFloat(), 16.0f, 16000.0f);
-    if (server.hasArg("a_res"))          o.res          = static_cast<uint8_t>(constrain(server.arg("a_res").toInt(), 0, 95));
-    if (server.hasArg("a_vcfM0Src"))     o.vcfM0ShMix   = (server.arg("a_vcfM0Src") == "sh_mix");
-    if (server.hasArg("a_kybd"))         o.kybd         = static_cast<uint8_t>(constrain(server.arg("a_kybd").toInt(), 0, 100));
-    if (server.hasArg("a_vcfM1Src"))     o.vcfM1Src     = (server.arg("a_vcfM1Src") == "lfo") ? 1 : 0;
-    if (server.hasArg("a_vcfM1"))        o.vcfM1        = static_cast<uint8_t>(constrain(server.arg("a_vcfM1").toInt(), 0, 100));
-    if (server.hasArg("a_vcfM2Src"))     o.vcfM2Ar      = (server.arg("a_vcfM2Src") == "ar");
-    if (server.hasArg("a_vcfM2"))        o.vcfM2        = static_cast<uint8_t>(constrain(server.arg("a_vcfM2").toInt(), 0, 100));
-    if (server.hasArg("a_hpf"))          o.hpf          = constrain(server.arg("a_hpf").toFloat(), 16.0f, 16000.0f);
-    if (server.hasArg("a_drive"))        o.drive        = (server.arg("a_drive").toInt() != 0 || server.arg("a_drive") == "true");
-    if (server.hasArg("a_vcaGain"))      o.vcaGain      = static_cast<uint8_t>(constrain(server.arg("a_vcaGain").toInt(), 0, 100));
-    if (server.hasArg("a_vcaLvl"))       o.vcaLvl       = static_cast<uint8_t>(constrain(server.arg("a_vcaLvl").toInt(), 0, 100));
-    if (server.hasArg("a_vcaEnv"))       o.vcaAr        = (server.arg("a_vcaEnv") == "ar");
-    if (server.hasArg("a_adsrTrig"))     o.adsrLfoRpt   = (server.arg("a_adsrTrig") == "lfo");
-    if (server.hasArg("a_arTrig"))       o.arLfoRpt     = (server.arg("a_arTrig") == "lfo");
-    if (server.hasArg("a_repeatMode"))   o.autoRepeat   = (server.arg("a_repeatMode") == "auto");
-    if (server.hasArg("a_a"))            o.a            = static_cast<uint16_t>(constrain(server.arg("a_a").toInt(), 1, 3000));
-    if (server.hasArg("a_d"))            o.d            = static_cast<uint16_t>(constrain(server.arg("a_d").toInt(), 10, 4000));
-    if (server.hasArg("a_s"))            o.s            = static_cast<uint8_t>(constrain(server.arg("a_s").toInt(), 0, 100));
-    if (server.hasArg("a_r"))            o.r            = static_cast<uint16_t>(constrain(server.arg("a_r").toInt(), 10, 4000));
-    if (server.hasArg("a_arA"))          o.arA          = static_cast<uint16_t>(constrain(server.arg("a_arA").toInt(), 1, 2000));
-    if (server.hasArg("a_arR"))          o.arR          = static_cast<uint16_t>(constrain(server.arg("a_arR").toInt(), 10, 3000));
-
-    // --- Sequential Circuits Pro-One ---
-    ProOneParams& po = p.proone;
-    if (server.hasArg("p_mFilAmt"))   po.mFilAmt   = static_cast<uint8_t>(constrain(server.arg("p_mFilAmt").toInt(), 0, 100));
-    if (server.hasArg("p_mFilWh"))    po.mFilWh    = (server.arg("p_mFilWh").toInt() != 0);
-    if (server.hasArg("p_mOscBAmt"))  po.mOscBAmt  = static_cast<uint8_t>(constrain(server.arg("p_mOscBAmt").toInt(), 0, 100));
-    if (server.hasArg("p_mOscBWh"))   po.mOscBWh   = (server.arg("p_mOscBWh").toInt() != 0);
-    if (server.hasArg("p_mLfoAmt"))   po.mLfoAmt   = static_cast<uint8_t>(constrain(server.arg("p_mLfoAmt").toInt(), 0, 100));
-    if (server.hasArg("p_mLfoWh"))    po.mLfoWh    = (server.arg("p_mLfoWh").toInt() != 0);
-    if (server.hasArg("p_dAFreq"))    po.dAFreq    = static_cast<uint8_t>(constrain(server.arg("p_dAFreq").toInt(), 0, 2));
-    if (server.hasArg("p_dAPw"))      po.dAPw      = static_cast<uint8_t>(constrain(server.arg("p_dAPw").toInt(), 0, 2));
-    if (server.hasArg("p_dBFreq"))    po.dBFreq    = static_cast<uint8_t>(constrain(server.arg("p_dBFreq").toInt(), 0, 2));
-    if (server.hasArg("p_dBPw"))      po.dBPw      = static_cast<uint8_t>(constrain(server.arg("p_dBPw").toInt(), 0, 2));
-    if (server.hasArg("p_dFilt"))     po.dFilt     = static_cast<uint8_t>(constrain(server.arg("p_dFilt").toInt(), 0, 2));
-    if (server.hasArg("p_aFreq"))     po.aFreq     = static_cast<int16_t>(constrain(server.arg("p_aFreq").toInt(), -1200, 1200));
-    if (server.hasArg("p_aOct"))      po.aOct      = static_cast<uint8_t>(constrain(server.arg("p_aOct").toInt(), 0, 3));
-    if (server.hasArg("p_aSaw"))      po.aSaw      = (server.arg("p_aSaw").toInt() != 0);
-    if (server.hasArg("p_aPulse"))    po.aPulse    = (server.arg("p_aPulse").toInt() != 0);
-    if (server.hasArg("p_aPw"))       po.aPw       = static_cast<uint8_t>(constrain(server.arg("p_aPw").toInt(), 0, 100));
-    if (server.hasArg("p_sync"))      po.sync      = (server.arg("p_sync").toInt() != 0);
-    if (server.hasArg("p_bFreq"))     po.bFreq     = static_cast<int16_t>(constrain(server.arg("p_bFreq").toInt(), -1200, 1200));
-    if (server.hasArg("p_bOct"))      po.bOct      = static_cast<uint8_t>(constrain(server.arg("p_bOct").toInt(), 0, 3));
-    if (server.hasArg("p_bSaw"))      po.bSaw      = (server.arg("p_bSaw").toInt() != 0);
-    if (server.hasArg("p_bTri"))      po.bTri      = (server.arg("p_bTri").toInt() != 0);
-    if (server.hasArg("p_bPulse"))    po.bPulse    = (server.arg("p_bPulse").toInt() != 0);
-    if (server.hasArg("p_bPw"))       po.bPw       = static_cast<uint8_t>(constrain(server.arg("p_bPw").toInt(), 0, 100));
-    if (server.hasArg("p_bLoFreq"))   po.bLoFreq   = (server.arg("p_bLoFreq").toInt() != 0);
-    if (server.hasArg("p_bKybd"))     po.bKybd     = (server.arg("p_bKybd").toInt() != 0);
-    if (server.hasArg("p_lfoRate"))   po.lfoRate   = constrain(server.arg("p_lfoRate").toFloat(), 0.1f, 25.0f);
-    if (server.hasArg("p_lfoSaw"))    po.lfoSaw    = (server.arg("p_lfoSaw").toInt() != 0);
-    if (server.hasArg("p_lfoTri"))    po.lfoTri    = (server.arg("p_lfoTri").toInt() != 0);
-    if (server.hasArg("p_lfoSqr"))    po.lfoSqr    = (server.arg("p_lfoSqr").toInt() != 0);
-    if (server.hasArg("p_mixA"))      po.mixA      = static_cast<uint8_t>(constrain(server.arg("p_mixA").toInt(), 0, 100));
-    if (server.hasArg("p_mixB"))      po.mixB      = static_cast<uint8_t>(constrain(server.arg("p_mixB").toInt(), 0, 100));
-    if (server.hasArg("p_mixNoise"))  po.mixNoise  = static_cast<uint8_t>(constrain(server.arg("p_mixNoise").toInt(), 0, 100));
-    if (server.hasArg("p_glide"))     po.glide     = static_cast<uint16_t>(constrain(server.arg("p_glide").toInt(), 0, 600));
-    if (server.hasArg("p_autoGlide")) po.autoGlide = (server.arg("p_autoGlide").toInt() != 0);
-    if (server.hasArg("p_retrig"))    po.retrig    = (server.arg("p_retrig").toInt() != 0);
-    if (server.hasArg("p_repeat"))    po.repeat    = (server.arg("p_repeat").toInt() != 0);
-    if (server.hasArg("p_drone"))     po.drone     = (server.arg("p_drone").toInt() != 0);
-    if (server.hasArg("p_cut"))       po.cut       = constrain(server.arg("p_cut").toFloat(), 30.0f, 15000.0f);
-    if (server.hasArg("p_res"))       po.res       = static_cast<uint8_t>(constrain(server.arg("p_res").toInt(), 0, 100));
-    if (server.hasArg("p_envAmt"))    po.envAmt    = static_cast<uint8_t>(constrain(server.arg("p_envAmt").toInt(), 0, 100));
-    if (server.hasArg("p_kybd"))      po.kybd      = static_cast<uint8_t>(constrain(server.arg("p_kybd").toInt(), 0, 100));
-    if (server.hasArg("p_fA"))        po.fA        = static_cast<uint16_t>(constrain(server.arg("p_fA").toInt(), 2, 2000));
-    if (server.hasArg("p_fD"))        po.fD        = static_cast<uint16_t>(constrain(server.arg("p_fD").toInt(), 15, 3000));
-    if (server.hasArg("p_fS"))        po.fS        = static_cast<uint8_t>(constrain(server.arg("p_fS").toInt(), 0, 100));
-    if (server.hasArg("p_fR"))        po.fR        = static_cast<uint16_t>(constrain(server.arg("p_fR").toInt(), 15, 3000));
-    if (server.hasArg("p_aA"))        po.aA        = static_cast<uint16_t>(constrain(server.arg("p_aA").toInt(), 2, 2000));
-    if (server.hasArg("p_aD"))        po.aD        = static_cast<uint16_t>(constrain(server.arg("p_aD").toInt(), 15, 3000));
-    if (server.hasArg("p_aS"))        po.aS        = static_cast<uint8_t>(constrain(server.arg("p_aS").toInt(), 0, 100));
-    if (server.hasArg("p_aR"))        po.aR        = static_cast<uint16_t>(constrain(server.arg("p_aR").toInt(), 15, 3000));
-    if (server.hasArg("p_vol"))       po.vol       = static_cast<uint8_t>(constrain(server.arg("p_vol").toInt(), 0, 100));
-    if (server.hasArg("p_tune"))      po.tune      = static_cast<int8_t>(constrain(server.arg("p_tune").toInt(), -100, 100));
-
-    // --- TB-303 ---
-    if (server.hasArg("tbWave"))    p.tb.square = (server.arg("tbWave") == "square");
-    if (server.hasArg("tb_tune"))   p.tb.tune   = static_cast<int8_t>(constrain(server.arg("tb_tune").toInt(), -12, 12));
-    if (server.hasArg("tb_cutoff")) p.tb.cutoff = constrain(server.arg("tb_cutoff").toFloat(), 80.0f, 6000.0f);
-    if (server.hasArg("tb_reso"))   p.tb.reso   = static_cast<uint8_t>(constrain(server.arg("tb_reso").toInt(), 0, 96));
-    if (server.hasArg("tb_envMod")) p.tb.envMod = static_cast<uint8_t>(constrain(server.arg("tb_envMod").toInt(), 0, 100));
-    if (server.hasArg("tb_decay"))  p.tb.decay  = static_cast<uint16_t>(constrain(server.arg("tb_decay").toInt(), 50, 1200));
-    if (server.hasArg("tb_accent")) p.tb.accent = static_cast<uint8_t>(constrain(server.arg("tb_accent").toInt(), 0, 100));
-    if (server.hasArg("tb_tr")) {
-        String tr = server.arg("tb_tr");
-        if (tr == "off") { p.tb.transposeOn = false; p.tb.transposeSt = 0; }
-        else { p.tb.transposeOn = true; p.tb.transposeSt = static_cast<int8_t>(constrain(tr.toInt(), -12, 24)); }
-    }
-    if (server.hasArg("tbPlay"))    audioEngine.setTbPlay(server.arg("tbPlay").toInt() != 0);
-
-    // --- TR-808 / TR-909 ---
-    if (server.hasArg("trModel"))   p.tr.is909   = (server.arg("trModel") == "909");
-    if (server.hasArg("trShuffle")) p.tr.shuffle = static_cast<uint8_t>(constrain(server.arg("trShuffle").toInt(), 0, 60));
-    if (server.hasArg("trAccent"))  p.tr.accent  = static_cast<uint8_t>(constrain(server.arg("trAccent").toInt(), 0, 100));
-    if (server.hasArg("trPlay"))    audioEngine.setTrPlay(server.arg("trPlay").toInt() != 0);
-
-    // --- Arpégiateur Universel ---
-    if (server.hasArg("arpOn")) {
-        bool on = (server.arg("arpOn").toInt() != 0);
-        p.arpMod.on = on;
-        if (!on) audioEngine.allNotesOff();
-    }
-    if (server.hasArg("arpHold"))   p.arpMod.hold  = (server.arg("arpHold").toInt() != 0);
-    if (server.hasArg("arp_chord")) p.arpMod.chord = parseArpChord(server.arg("arp_chord"));
-    if (server.hasArg("arp_inv"))   p.arpMod.inv   = static_cast<uint8_t>(constrain(server.arg("arp_inv").toInt(), 0, 3));
-    if (server.hasArg("arp_octs"))  p.arpMod.octs  = static_cast<uint8_t>(constrain(server.arg("arp_octs").toInt(), 1, 3));
-    if (server.hasArg("arp_dir"))   p.arpMod.dir   = parseArpDir(server.arg("arp_dir"));
-    if (server.hasArg("arp_div"))   p.arpMod.div   = parseArpDiv(server.arg("arp_div"));
-    if (server.hasArg("arp_gate"))  p.arpMod.gate  = static_cast<uint8_t>(constrain(server.arg("arp_gate").toInt(), 20, 100));
-
-    // --- Mixer + Drive + Reverb + Compresseur Master + Sidechain Kick ---
-    MixerParams& mx = p.mixer;
-    if (server.hasArg("mx_synth_v"))      mx.synth.vol    = static_cast<uint8_t>(constrain(server.arg("mx_synth_v").toInt(), 0, 100));
-    if (server.hasArg("mx_synth_drive"))  mx.synth.drive  = (server.arg("mx_synth_drive").toInt() != 0);
-    if (server.hasArg("mx_synth_reverb")) mx.synth.reverb = (server.arg("mx_synth_reverb").toInt() != 0);
-    if (server.hasArg("mx_synth_m"))      mx.synth.mute   = (server.arg("mx_synth_m").toInt() != 0);
-    if (server.hasArg("mx_tb_v"))         mx.tb.vol       = static_cast<uint8_t>(constrain(server.arg("mx_tb_v").toInt(), 0, 100));
-    if (server.hasArg("mx_tb_drive"))     mx.tb.drive     = (server.arg("mx_tb_drive").toInt() != 0);
-    if (server.hasArg("mx_tb_reverb"))    mx.tb.reverb    = (server.arg("mx_tb_reverb").toInt() != 0);
-    if (server.hasArg("mx_tb_m"))         mx.tb.mute      = (server.arg("mx_tb_m").toInt() != 0);
-    if (server.hasArg("mx_tr_v"))         mx.tr.vol       = static_cast<uint8_t>(constrain(server.arg("mx_tr_v").toInt(), 0, 100));
-    if (server.hasArg("mx_tr_drive"))     mx.tr.drive     = (server.arg("mx_tr_drive").toInt() != 0);
-    if (server.hasArg("mx_tr_reverb"))    mx.tr.reverb    = (server.arg("mx_tr_reverb").toInt() != 0);
-    if (server.hasArg("mx_tr_m"))         mx.tr.mute      = (server.arg("mx_tr_m").toInt() != 0);
-    if (server.hasArg("mx_dm"))           mx.driveMode    = parseDriveMode(server.arg("mx_dm"));
-    if (server.hasArg("mx_drive"))        mx.drive        = static_cast<uint8_t>(constrain(server.arg("mx_drive").toInt(), 0, 100));
-    if (server.hasArg("mx_reverb"))       mx.reverb       = static_cast<uint8_t>(constrain(server.arg("mx_reverb").toInt(), 0, 100));
-    if (server.hasArg("mx_master"))       mx.master       = static_cast<uint8_t>(constrain(server.arg("mx_master").toInt(), 0, 100));
-    if (server.hasArg("mx_compOn"))       mx.compOn       = (server.arg("mx_compOn").toInt() != 0);
-    if (server.hasArg("mx_compThresh"))   mx.compThresh   = constrain(server.arg("mx_compThresh").toFloat(), -36.0f, 0.0f);
-    if (server.hasArg("mx_compRatio"))    mx.compRatio    = constrain(server.arg("mx_compRatio").toFloat(), 1.0f, 20.0f);
-    if (server.hasArg("mx_compAtk"))      mx.compAtkMs    = constrain(server.arg("mx_compAtk").toFloat(), 1.0f, 80.0f);
-    if (server.hasArg("mx_compRel"))      mx.compRelMs    = constrain(server.arg("mx_compRel").toFloat(), 40.0f, 500.0f);
-    if (server.hasArg("mx_compMakeup"))   mx.compMakeupDb = constrain(server.arg("mx_compMakeup").toFloat(), 0.0f, 12.0f);
-    if (server.hasArg("mx_scDepth"))      mx.scDepth      = static_cast<uint8_t>(constrain(server.arg("mx_scDepth").toInt(), 0, 100));
-    if (server.hasArg("mx_scRel"))        mx.scRelMs      = constrain(server.arg("mx_scRel").toFloat(), 60.0f, 450.0f);
-    if (server.hasArg("mx_scSynth"))      mx.scSynth      = (server.arg("mx_scSynth").toInt() != 0);
-    if (server.hasArg("mx_scTb"))         mx.scTb         = (server.arg("mx_scTb").toInt() != 0);
 
     server.send(200, "text/plain", "OK");
 }
@@ -777,24 +870,25 @@ void handleSet() {
 void handleTbSync() {
     if (!requireOwner()) return;
     if (server.hasArg("s")) {
-        String s = server.arg("s");
-        int start = 0;
-        for (int i = 0; i < 16 && start <= static_cast<int>(s.length()); ++i) {
-            int comma = s.indexOf(',', start);
-            String tok = (comma < 0) ? s.substring(start) : s.substring(start, comma);
-            int p1 = tok.indexOf('.');
-            int p2 = (p1 >= 0) ? tok.indexOf('.', p1 + 1) : -1;
-            int p3 = (p2 >= 0) ? tok.indexOf('.', p2 + 1) : -1;
-            if (p1 > 0 && p2 > p1 && p3 > p2) {
-                TbStep& st = audioEngine.params.tb.steps[i];
-                st.note  = static_cast<uint8_t>(constrain(tok.substring(0, p1).toInt(), 0, 13));
-                st.oct   = static_cast<int8_t>(constrain(tok.substring(p1 + 1, p2).toInt(), -1, 1));
-                st.acc   = static_cast<uint8_t>(tok.substring(p2 + 1, p3).toInt() != 0 ? 1 : 0);
-                st.slide = static_cast<uint8_t>(tok.substring(p3 + 1).toInt() != 0 ? 1 : 0);
-            }
-            if (comma < 0) break;
-            start = comma + 1;
+        const String& s = server.arg("s");
+        const char* cur = s.c_str();
+        for (int i = 0; i < 16 && cur && *cur; ++i) {
+            char* end = nullptr;
+            long note  = strtol(cur, &end, 10);
+            if (!end || *end != '.') break;
+            long oct   = strtol(end + 1, &end, 10);
+            if (!end || *end != '.') break;
+            long acc   = strtol(end + 1, &end, 10);
+            if (!end || *end != '.') break;
+            long slide = strtol(end + 1, &end, 10);
+            TbStep& st = audioEngine.params.tb.steps[i];
+            st.note  = static_cast<uint8_t>(note < 0 ? 0 : (note > 13 ? 13 : note));
+            st.oct   = static_cast<int8_t>(oct < -1 ? -1 : (oct > 1 ? 1 : oct));
+            st.acc   = (acc != 0) ? 1 : 0;
+            st.slide = (slide != 0) ? 1 : 0;
+            cur = (*end == ',') ? (end + 1) : nullptr;
         }
+        audioEngine.commitParams();
     }
     server.send(200, "text/plain", "OK");
 }
@@ -802,39 +896,46 @@ void handleTbSync() {
 void handleTrSync() {
     if (!requireOwner()) return;
     if (server.hasArg("trig")) {
-        int ti = server.arg("trig").toInt();
-        if (ti >= 0 && ti < TR_NUM_TRACKS) {
-            audioEngine.triggerDrum(static_cast<TrInstrument>(ti), false);
-        }
+        int ti = parseIntClamped(server.arg("trig").c_str(), -1, TR_NUM_TRACKS - 1, -1);
+        if (ti >= 0) audioEngine.triggerDrum(static_cast<TrInstrument>(ti), false);
     }
     if (server.hasArg("all")) {
-        String all = server.arg("all");
-        int start = 0;
-        for (int ti = 0; ti < TR_NUM_TRACKS && start <= static_cast<int>(all.length()); ++ti) {
-            int semi = all.indexOf(';', start);
-            String tok = (semi < 0) ? all.substring(start) : all.substring(start, semi);
-            int p1 = tok.indexOf('.');
-            int p2 = (p1 >= 0) ? tok.indexOf('.', p1 + 1) : -1;
-            int p3 = (p2 >= 0) ? tok.indexOf('.', p2 + 1) : -1;
-            if (p1 > 0 && p2 > p1 && p3 > p2) {
-                TrTrack& tr = audioEngine.params.tr.tracks[ti];
-                tr.level = static_cast<uint8_t>(constrain(tok.substring(0, p1).toInt(), 0, 100));
-                tr.tone  = static_cast<uint8_t>(constrain(tok.substring(p1 + 1, p2).toInt(), 0, 100));
-                tr.decay = static_cast<uint8_t>(constrain(tok.substring(p2 + 1, p3).toInt(), 0, 100));
-                String pat = tok.substring(p3 + 1);
-                int p4 = pat.indexOf('.');
-                if (p4 >= 0) {
-                    tr.alt = (pat.substring(p4 + 1).toInt() != 0);
-                    pat = pat.substring(0, p4);
-                }
-                for (int s = 0; s < 16 && s < static_cast<int>(pat.length()); ++s) {
-                    char ch = pat[s];
-                    tr.pat[s] = (ch == '2') ? 2 : ((ch == '1') ? 1 : 0);
-                }
+        const String& all = server.arg("all");
+        const char* cur = all.c_str();
+        for (int ti = 0; ti < TR_NUM_TRACKS && cur && *cur; ++ti) {
+            char* end = nullptr;
+            long lvl = strtol(cur, &end, 10);
+            if (!end || *end != '.') break;
+            long ton = strtol(end + 1, &end, 10);
+            if (!end || *end != '.') break;
+            long dec = strtol(end + 1, &end, 10);
+            if (!end || *end != '.') break;
+            const char* patPtr = end + 1;
+            TrTrack& tr = audioEngine.params.tr.tracks[ti];
+            tr.level = static_cast<uint8_t>(lvl < 0 ? 0 : (lvl > 100 ? 100 : lvl));
+            tr.tone  = static_cast<uint8_t>(ton < 0 ? 0 : (ton > 100 ? 100 : ton));
+            tr.decay = static_cast<uint8_t>(dec < 0 ? 0 : (dec > 100 ? 100 : dec));
+            int s = 0;
+            while (s < 16 && *patPtr && *patPtr != '.' && *patPtr != ';') {
+                char ch = *patPtr++;
+                tr.pat[s++] = (ch == '2') ? 2 : ((ch == '1') ? 1 : 0);
             }
-            if (semi < 0) break;
-            start = semi + 1;
+            while (s < 16) tr.pat[s++] = 0; // Remise à zéro si pattern court
+            while (*patPtr && *patPtr != '.' && *patPtr != ';') ++patPtr;
+            if (*patPtr == '.') {
+                long altVal = strtol(patPtr + 1, &end, 10);
+                tr.alt = (altVal != 0);
+                patPtr = end;
+            }
+            if (patPtr && *patPtr == '.') {
+                long extVal = strtol(patPtr + 1, &end, 10);
+                tr.extra = static_cast<uint8_t>(extVal < 0 ? 0 : (extVal > 100 ? 100 : extVal));
+                patPtr = end;
+            }
+            while (patPtr && *patPtr && *patPtr != ';') ++patPtr;
+            cur = (patPtr && *patPtr == ';') ? (patPtr + 1) : nullptr;
         }
+        audioEngine.commitParams();
     }
     server.send(200, "text/plain", "OK");
 }
@@ -873,7 +974,7 @@ void handleWifiSave() {
     WiFi.disconnect(false);
     WiFi.setHostname(MDNS_HOST);
     WiFi.begin(ssid.c_str(), pass.c_str());
-    Serial.printf("[WiFi] Nouvelle config sauvegardée : '%s'\n", ssid.c_str());
+    LOG_PRINTF("[WiFi] Nouvelle config sauvegardée : '%s'\n", ssid.c_str());
 }
 
 void handleWifiForget() {
@@ -886,7 +987,7 @@ void handleWifiForget() {
     appState.mdnsStarted = false;
     WiFi.disconnect(false);
     server.send(200, "text/plain", "OK");
-    Serial.println("[WiFi] Identifiants oubliés.");
+    LOG_PRINTLN("[WiFi] Identifiants oubliés.");
 }
 
 void handleCaptiveRedirect() {
@@ -942,7 +1043,7 @@ void setup() {
 
     Serial.printf("AP actif : %s -> http://%s/ (UI gzip: %u octets)\n",
                   AP_SSID, AP_IP.toString().c_str(), static_cast<unsigned>(WEB_UI_HTML_GZ_LEN));
-    Serial.println("Commandes Série : [Entrée]=Statut | p=Appairage 25s | r=Révoquer contrôleur | 0=Reset PIN 1972");
+    Serial.println("Commandes Série : [Entrée]=Statut | p=Appairage 25s | r=Révoquer contrôleur | 0=Reset PIN 1972 | c/x=Audio USB ON/OFF");
 }
 
 void printNetworkInfo() {
@@ -972,24 +1073,32 @@ void loop() {
     pollAuxButton();
     startMdnsIfReady();
     updateLed();
-    if (Serial.available()) {
-        char cmd = 0;
-        while (Serial.available()) {
-            char c = static_cast<char>(Serial.read());
-            if (c != '\r' && c != '\n' && cmd == 0) cmd = c;
-        }
-        if (cmd == 'p' || cmd == 'P') {
+    int streamed = audioEngine.pumpUsbStream();
+    while (Serial.available()) {
+        char cmd = static_cast<char>(Serial.read());
+        if (cmd == '\r' || cmd == '\n') continue;
+        if (cmd == 'c' || cmd == 'C') {
+            audioEngine.setUsbStream(true);
+        } else if (cmd == 'x' || cmd == 'X') {
+            audioEngine.setUsbStream(false);
+            Serial.println("\n[AUDIO] Capture USB-CDC arrêtée.");
+        } else if (cmd == 'p' || cmd == 'P') {
             startPairingWindow("moniteur Série");
         } else if (cmd == 'r' || cmd == 'R') {
             saveOwnerTokenToNvs("");
             audioEngine.allNotesOff();
-            Serial.println("[Auth] Contrôleur révoqué -> mode Invité pour tous.");
+            LOG_PRINTLN("[Auth] Contrôleur révoqué -> mode Invité pour tous.");
         } else if (cmd == '0') {
             saveMasterPinToNvs(DEFAULT_PIN);
-            Serial.printf("[Auth] Code PIN maître réinitialisé à '%s'.\n", DEFAULT_PIN);
-        } else {
+            LOG_PRINTF("[Auth] Code PIN maître réinitialisé à '%s'.\n", DEFAULT_PIN);
+        } else if (!audioEngine.isUsbStreamEnabled()) {
             printNetworkInfo();
         }
     }
-    delay(2);
+    static uint32_t lastYieldMs = 0;
+    uint32_t nowMs = millis();
+    if (streamed == 0 || (nowMs - lastYieldMs) >= 10UL) {
+        lastYieldMs = nowMs;
+        delay(1);
+    }
 }

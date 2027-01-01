@@ -1,10 +1,11 @@
-#pragma GCC optimize("O3")
+#pragma GCC optimize("O2")
 #include "audio_engine.h"
 #include "dsp_blocks.h"
 #include "pinout.h"
 
 #include <Arduino.h>
 #include <driver/i2s_std.h>
+#include <esp_heap_caps.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <string.h>
@@ -35,6 +36,43 @@ static float C_FB_LP    = 0.1660f;
 static float C_WARM_LP  = 0.2850f;
 static float C_CAB_FUZZ = 0.3260f;
 static float C_CAB_NORM = 0.4250f;
+static float C_STYLO_ATK = 0.045f;
+static float C_STYLO_DEC = 0.979f;
+static float C_STYLO_REL = 0.955f;
+
+// Copie partagée des paramètres validés par Core 0 (commitParams) -> lus par Core 1 (renderBlock)
+static StudioParams s_sharedParams;
+
+// File d'événements SPSC lock-free (Core 0 produit, Core 1 consomme exclusivement -> 0 data race DSP !)
+enum AudioEvType : uint8_t {
+    EV_NOTE_ON = 1,
+    EV_NOTE_OFF,
+    EV_RELEASE_ALL,
+    EV_SYNTH_ALL_OFF,
+    EV_ALL_NOTES_OFF,
+    EV_SET_ARP_HOLD,
+    EV_SET_TR_PLAY,
+    EV_SET_TB_PLAY,
+    EV_TRIG_DRUM
+};
+struct AudioEvent {
+    AudioEvType type;
+    uint8_t     a;
+    uint8_t     b;
+};
+static constexpr uint32_t EV_QUEUE_SIZE = 64;
+static constexpr uint32_t EV_QUEUE_MASK = EV_QUEUE_SIZE - 1;
+static AudioEvent            s_evQueue[EV_QUEUE_SIZE];
+static std::atomic<uint32_t> s_evWr{0};
+static std::atomic<uint32_t> s_evRd{0};
+
+static inline void pushAudioEvent(AudioEvType type, uint8_t a = 0, uint8_t b = 0) {
+    uint32_t wr = s_evWr.load(std::memory_order_relaxed);
+    uint32_t rd = s_evRd.load(std::memory_order_acquire);
+    if ((wr - rd) >= EV_QUEUE_SIZE) return;
+    s_evQueue[wr & EV_QUEUE_MASK] = { type, a, b };
+    s_evWr.store(wr + 1, std::memory_order_release);
+}
 
 // --- Sidechain Kick Ducker (control rate 5.5 kHz) ---
 struct SidechainDucker {
@@ -69,31 +107,39 @@ struct StyloState {
     void noteOff() { gate = false; env.gateOff(); }
     inline bool isActive() const { return env.stage != AdsrEnv::IDLE; }
 
-    inline void updateCR(const StudioParams& p, float atkCR, float decCR, float relCR) {
+    inline void updateCR(const StudioParams& p, float bendMult) {
         if (!isActive()) { curAmp = 0.0f; return; }
-        float e = env.stepCR(atkCR, decCR, 1.0f, relCR);
+        float e = env.stepCR(C_STYLO_ATK, C_STYLO_DEC, 1.0f, C_STYLO_REL);
         curAmp = e * 0.28f;
-        freq += (targetFreq - freq) * 0.08f;
+        freq += (targetFreq - freq) * 0.15f;
         lfoPhase += 6.2f * INV_CR;
         if (lfoPhase >= 1.0f) lfoPhase -= 1.0f;
         float vibAmt = clampf((p.styloVibrato * 0.01f) + p.modWheel * 0.7f, 0.0f, 1.2f);
-        float bendMult = fastPow2(p.pitchBend * (2.0f / 12.0f));
-        osc.setFreq(freq * bendMult * (1.0f + fastSin01(lfoPhase) * vibAmt * 0.024f));
+        osc.setFreq(freq * bendMult * (1.0f + fastSin01Wrapped(lfoPhase) * vibAmt * 0.024f));
         curWave = (p.styloWave == 1) ? WAVE_SQUARE : ((p.styloWave == 2) ? WAVE_TRIANGLE : WAVE_SAW);
     }
 
-    inline float stepAudio() {
-        if (curAmp <= 0.0001f) return 0.0f;
-        float lp, bp, hp;
-        tone.processFast(osc.renderFast(curWave), lp, bp, hp);
-        return (lp * 0.85f + bp * 0.25f) * curAmp;
+    IRAM_ATTR __attribute__((noinline))
+    void renderSubBlock(float* outL, float* outR, int n, float gain) {
+        if (curAmp <= 0.0001f) {
+            for (int j = 0; j < n; ++j) { outL[j] = 0.0f; outR[j] = 0.0f; }
+            return;
+        }
+        const float amp = curAmp;
+        const OscWave w = curWave;
+        for (int j = 0; j < n; ++j) {
+            float lp, bp, hp;
+            tone.processFast(osc.renderFast(w), lp, bp, hp);
+            float v = fastTanh((lp * 0.85f + bp * 0.25f) * amp * 1.65f) * gain;
+            outL[j] = outR[j] = v;
+        }
     }
 } s_stylo;
 
 // --- Synthé 2 : Minimoog / Behringer Model D (Control Rate 5.5 kHz + Audio Rate 44.1 kHz) ---
 struct MoogBlockCoefs {
     float vAtk, vDec, vRel, fAtk, fDec, fRel;
-    float glideCoefCR;
+    float glideCoefCR, bendMult;
     float o1Mult, o2Mult, o3Mult;
     float mixNorm, fbAmt, preG, bias, dc, trim;
     float kt, modAmt, mixB;
@@ -107,6 +153,7 @@ struct MoogState {
     OnePole fbHp, fbLp, warmLp, noiseModLp;
     float fbDelayBuf[96] = {}; // ~2.1 ms @ 44.1 kHz
     int   fbIdx = 0;
+    bool  fbDirty = false;
     float baseHz = 220.0f, targetHz = 220.0f;
     float curVca = 0.0f;
     bool  gate = false;
@@ -131,8 +178,11 @@ struct MoogState {
         c.fDec = decayCoefMsCR(m.fDecay, 3.5f);
         c.fRel = decayCoefMsCR(m.fDecayOn ? static_cast<float>(m.fDecay) : 25.0f, 4.5f);
         c.glideCoefCR = (m.glide <= 2) ? 1.0f : (1.0f - decayCoefMsCR(m.glide, 3.0f));
-        c.o1Mult = fastPow2(static_cast<float>(m.o1Range));
-        c.o2Mult = fastPow2(static_cast<float>(m.o2Range) + m.o2Detune * (1.0f / 1200.0f));
+        c.bendMult = fastPow2(p.pitchBend * (2.0f / 12.0f));
+        c.o1Mult = (m.o1Range == -5) ? 3.0f : fastPow2(static_cast<float>(m.o1Range));
+        c.o2Mult = (m.o2Range == -5)
+            ? clampf(3.0f * fastPow2(m.o2Detune * (3.5f / 1200.0f)), 0.2f, 40.0f)
+            : fastPow2(static_cast<float>(m.o2Range) + m.o2Detune * (1.0f / 1200.0f));
         c.o3Mult = (m.o3Range == -5)
             ? clampf(3.0f * fastPow2(m.o3Detune * (3.5f / 1200.0f)), 0.2f, 40.0f)
             : fastPow2(static_cast<float>(m.o3Range) + m.o3Detune * (1.0f / 1200.0f));
@@ -157,6 +207,11 @@ struct MoogState {
         c.kt    = (m.kbCtrl1 ? 0.333f : 0.0f) + (m.kbCtrl2 ? 0.667f : 0.0f);
         c.modAmt = clampf((m.lfoDepth * 0.01f) + p.modWheel * 0.65f, 0.0f, 1.3f);
         c.mixB  = m.modMix * 0.01f;
+        if (c.fbAmt <= 0.001f && fbDirty) {
+            memset(fbDelayBuf, 0, sizeof(fbDelayBuf));
+            fbHp.reset(); fbLp.reset();
+            fbDirty = false;
+        }
     }
 
     // Appelé 1× tous les 8 échantillons (5.5 kHz) : calcule fréquences + filtre Ladder !
@@ -165,7 +220,7 @@ struct MoogState {
         const MoogParams& m = p.moog;
         float vEnv = vcaEnv.stepCR(c.vAtk, c.vDec, m.sustain * 0.01f, c.vRel);
         float fEnv = filtEnv.stepCR(c.fAtk, c.fDec, m.fSustain * 0.01f, c.fRel);
-        curVca = vEnv * 0.29f;
+        curVca = vEnv * 0.58f;
         if (curVca <= 0.0001f) return;
 
         baseHz += (targetHz - baseHz) * c.glideCoefCR;
@@ -175,14 +230,13 @@ struct MoogState {
         if (lfo.phase >= 1.0f) lfo.phase -= 1.0f;
         float lfoSig = m.lfoSquare ? ((lfo.phase < 0.5f) ? 1.0f : -1.0f)
                                    : ((lfo.phase < 0.5f) ? (4.0f * lfo.phase - 1.0f) : (3.0f - 4.0f * lfo.phase));
-        float srcB = m.modSrcNoise ? noiseModLp.lpCoef(m.noisePink ? s_noise.pink() : s_noise.white(), C_NS_MOD * 6.0f) : lfoSig;
+        float srcB = m.modSrcNoise ? noiseModLp.lpCoef(m.noisePink ? s_noise.pink() : s_noise.white(), minf(0.92f, C_NS_MOD * 12.0f)) : lfoSig;
 
         // Source A : OSC 3 (vraie forme d'onde sélectionnée sur OSC 3 !) ou Filter EG
-        float bendMult = fastPow2(p.pitchBend * (2.0f / 12.0f));
         if (m.o3Range == -5) {
             osc3.setFreq(c.o3Mult); // Mode LO : vrai LFO 0.2..40 Hz indépendant de la note
         } else {
-            float o3Ref = m.o3KbCtrl ? (baseHz * bendMult) : 220.0f;
+            float o3Ref = m.o3KbCtrl ? (baseHz * c.bendMult) : 220.0f;
             osc3.setFreq(o3Ref * c.o3Mult);
         }
         float o3Sample = 0.0f;
@@ -196,10 +250,10 @@ struct MoogState {
         float srcA = m.modSrcFeg ? fEnv : o3Sample;
 
         float modBus = srcA * (1.0f - c.mixB) + srcB * c.mixB;
-        float pitchMult = ((m.oscMod && c.modAmt > 0.001f) ? fastPow2(modBus * c.modAmt * 0.10f) : 1.0f) * bendMult;
+        float pitchMult = ((m.oscMod && c.modAmt > 0.001f) ? fastPow2(modBus * c.modAmt * 0.10f) : 1.0f) * c.bendMult;
 
-        if (m.o1On) osc1.setFreq(baseHz * c.o1Mult * pitchMult);
-        if (m.o2On) osc2.setFreq(baseHz * c.o2Mult * pitchMult);
+        if (m.o1On) osc1.setFreq((m.o1Range == -5) ? c.o1Mult : (baseHz * c.o1Mult * pitchMult));
+        if (m.o2On) osc2.setFreq((m.o2Range == -5) ? c.o2Mult : (baseHz * c.o2Mult * pitchMult));
 
         float tracked = (c.kt > 0.01f)
             ? clampf(m.cutoff * fastPow2(c.kt * fastLog2(baseHz * (1.0f / 220.0f))), 45.0f, 14000.0f)
@@ -211,25 +265,56 @@ struct MoogState {
         ladder.setCoefs(cutHz, m.reso * 0.01f);
     }
 
-    // Boucle chaude audio (44.1 kHz) : 100% pure FPU mul/add, zéro fastInv/fastPow2 !
-    inline float stepAudio(const MoogParams& m, const MoogBlockCoefs& c) {
-        if (curVca <= 0.0001f) return 0.0f;
-        float sum = 0.0f;
-        if (c.g1 > 0.0f) sum += osc1.renderFast(m.o1Wave) * c.g1;
-        if (c.g2 > 0.0f) sum += osc2.renderFast(m.o2Wave) * c.g2;
-        if (c.g3 > 0.0f) sum += osc3.renderFast(m.o3Wave) * c.g3;
-        else if (!m.modSrcFeg) osc3.advance(); // Garde la phase OSC 3 vivante pour le Mod Bus !
-        if (c.gN > 0.0f) sum += (m.noisePink ? s_noise.pink() : s_noise.white()) * c.gN;
-
-        if (c.fbAmt > 0.001f) sum += fbDelayBuf[fbIdx] * c.fbAmt;
-        float pre = (fastTanh(sum * c.preG + c.bias) - c.dc) * c.trim;
-        float filt = ladder.processModeFast(pre, m.filterHp);
-        if (c.fbAmt > 0.001f) {
-            fbDelayBuf[fbIdx] = fastTanh(fbLp.lpCoef(fbHp.hpCoef(filt, C_FB_HP), C_FB_LP));
-            if (++fbIdx >= 96) fbIdx = 0;
+    // Boucle chaude audio (44.1 kHz) en IRAM : 0 cache miss Flash, registres FPU locaux !
+    IRAM_ATTR __attribute__((noinline))
+    void renderSubBlock(const MoogParams& m, const MoogBlockCoefs& c, float* outL, float* outR, int n, float gain) {
+        if (curVca <= 0.0001f) {
+            for (int j = 0; j < n; ++j) { outL[j] = 0.0f; outR[j] = 0.0f; }
+            return;
         }
-        float warm = filt * 0.72f + warmLp.lpCoef(filt, C_WARM_LP) * 0.28f;
-        return warm * curVca;
+        const float g1 = c.g1, g2 = c.g2, g3 = c.g3, gN = c.gN;
+        const float fbAmt = c.fbAmt, preG = c.preG, bias = c.bias, dc = c.dc, trim = c.trim;
+        const bool  useFb = (fbAmt > 0.001f);
+        const bool  advO3 = (g3 <= 0.0f && !m.modSrcFeg);
+        const bool  isHp  = m.filterHp;
+        const bool  nPink = m.noisePink;
+        const OscWave w1 = m.o1Wave, w2 = m.o2Wave, w3 = m.o3Wave;
+        const float vcaScale = curVca * 1.65f;
+        float s0 = ladder.s[0], s1 = ladder.s[1], s2 = ladder.s[2], s3 = ladder.s[3];
+        const float lg = ladder.g, lk = ladder.k;
+        float wZ = warmLp.z;
+        int fIdx = fbIdx;
+
+        for (int j = 0; j < n; ++j) {
+            float sum = 0.0f;
+            if (g1 > 0.0f) sum += osc1.renderFast(w1) * g1;
+            if (g2 > 0.0f) sum += osc2.renderFast(w2) * g2;
+            if (g3 > 0.0f) sum += osc3.renderFast(w3) * g3;
+            else if (advO3) osc3.advance();
+            if (gN > 0.0f) sum += (nPink ? s_noise.pink() : s_noise.white()) * gN;
+
+            if (useFb) sum += fbDelayBuf[fIdx] * fbAmt;
+            float pre = (fastTanh(sum * preG + bias) - dc) * trim;
+
+            float u = fastTanh(pre - lk * s3);
+            s0 += lg * (u  - s0);
+            s1 += lg * (s0 - s1);
+            s2 += lg * (s1 - s2);
+            s3 += lg * (s2 - s3);
+            float filt = isHp ? (pre - s3) : s3;
+
+            if (useFb) {
+                fbDelayBuf[fIdx] = fastTanh(fbLp.lpCoef(fbHp.hpCoef(filt, C_FB_HP), C_FB_LP));
+                if (++fIdx >= 96) fIdx = 0;
+            }
+            wZ += C_WARM_LP * (filt - wZ);
+            float warm = filt * 0.72f + wZ * 0.28f;
+            float v = fastTanh(warm * vcaScale) * gain;
+            outL[j] = outR[j] = v;
+        }
+        ladder.s[0] = s0; ladder.s[1] = s1; ladder.s[2] = s2; ladder.s[3] = s3;
+        warmLp.z = wZ;
+        if (useFb) { fbIdx = fIdx; fbDirty = true; }
     }
 } s_moog;
 
@@ -237,17 +322,16 @@ struct MoogState {
 struct JunoBlockCoefs {
     float atkCR, decCR, relCR, portaCR, lfoDelayCR;
     float rngMult, norm, pwmDepth, gSub, gNoise;
+    float bendDcoMult, bendVcfMult;
 };
 
 struct JunoVoice {
-    PolyBlepOsc saw[3], pwmOsc, subOsc;
+    PolyBlepOsc saw[3], subOsc;
     LadderFilter ladder;
-    SvfFilter    hpf;
     AdsrEnv      env;
-    float gateRamp = 0.0f, lfoPhase = 0.0f, lfoDelayRamp = 0.0f;
+    float gateRamp = 0.0f, lfoDelayRamp = 0.0f;
     float freq = 220.0f, targetFreq = 220.0f;
     float curVca = 0.0f, curDuty = 0.5f;
-    uint8_t lastHpfMode = 255;
     int8_t keyIdx = -1;
     uint32_t age = 0;
     bool gate = false;
@@ -256,6 +340,7 @@ struct JunoVoice {
         keyIdx = k; targetFreq = hz; age = nowAge;
         if (!legato || !gate) {
             freq = (startHz > 10.0f) ? startHz : hz;
+            // retrigger=true relance ATTACK depuis la valeur courante (zéro clic ET pas de note étouffée !)
             env.gateOn(true); lfoDelayRamp = 0.0f;
         }
         gate = true;
@@ -267,54 +352,42 @@ struct JunoVoice {
         const JunoParams& j = p.juno;
         float e = env.stepCR(c.atkCR, c.decCR, j.s * 0.01f, c.relCR);
         float targetGate = gate ? 0.94f : 0.0f;
-        gateRamp += (targetGate - gateRamp) * (gate ? 0.065f : 0.015f);
+        gateRamp += (targetGate - gateRamp) * (gate ? 0.22f : 0.125f);
+        if (!gate && gateRamp < 0.0005f) gateRamp = 0.0f;
         float vcaVal = j.vcaGate ? gateRamp : e;
         curVca = vcaVal * polyScale;
         if (curVca <= 0.0001f && e <= 0.0001f) return;
 
-        if (lastHpfMode != j.hpf) {
-            lastHpfMode = j.hpf;
-            if (j.hpf == 0)      hpf.setCoefs(115.0f, 0.80f);
-            else if (j.hpf == 2) hpf.setCoefs(240.0f, 0.72f);
-            else if (j.hpf == 3) hpf.setCoefs(700.0f, 0.72f);
-        }
-
         freq += (targetFreq - freq) * c.portaCR;
-        if (j.lfoDelay <= 10) lfoDelayRamp = 1.0f;
+        if (j.lfoDelay <= 10 || p.modWheel > 0.02f) lfoDelayRamp = minf(1.0f, lfoDelayRamp + ((j.lfoDelay <= 10) ? 1.0f : 0.02f));
         else if (lfoDelayRamp < 1.0f) lfoDelayRamp = minf(1.0f, lfoDelayRamp + c.lfoDelayCR);
         float lfoVal = globalLfoSin * lfoDelayRamp;
 
-        float bendDcoMult = (p.pitchBend != 0.0f && j.bendDco > 0)
-            ? fastPow2(p.pitchBend * static_cast<float>(j.bendDco) * 0.08333333f) : 1.0f;
-        float dcoHz = freq * c.rngMult * bendDcoMult;
+        float dcoHz = freq * c.rngMult * c.bendDcoMult;
         float vibAmt = clampf((j.lfoDepth * 0.01f) + p.modWheel * (j.modDco * 0.016f), 0.0f, 2.0f);
         float f = (vibAmt > 0.001f) ? (dcoHz * fastPow2(lfoVal * vibAmt * 0.0375f)) : dcoHz;
 
-        if (j.saw) {
-            if (j.keyMode == JUNO_UNISON) {
-                saw[0].setFreq(f * 0.9931f);
-                saw[1].setFreq(f);
-                saw[2].setFreq(f * 1.0069f);
-            } else {
-                saw[1].setFreq(f);
-            }
+        // 1 seul DCO maître (saw[1]) partagé entre Saw, Pulse PWM et Sub (phase-coherent comme le vrai Juno-106 + 1 seul fastInv !)
+        saw[1].setFreq(f);
+        if (j.saw && j.keyMode == JUNO_UNISON) {
+            saw[0].dt = saw[1].dt * 0.9931f; saw[0].invDt = saw[1].invDt * 1.00695f;
+            saw[2].dt = saw[1].dt * 1.0069f; saw[2].invDt = saw[1].invDt * 0.99315f;
         }
         if (j.sqr) {
-            pwmOsc.setFreq(f);
             if (j.pwmMode == PWM_MAN)      curDuty = 0.50f - c.pwmDepth * 0.45f;
             else if (j.pwmMode == PWM_ENV) curDuty = 0.50f - c.pwmDepth * 0.45f * e;
             else                           curDuty = clampf(0.50f - c.pwmDepth * 0.44f * lfoVal, 0.05f, 0.95f);
         }
-        if (j.sub > 0) subOsc.setFreq(f * 0.5f);
+        if (j.sub > 0) {
+            subOsc.dt    = saw[1].dt * 0.5f;
+            subOsc.invDt = saw[1].invDt * 2.0f;
+        }
 
         float baseCut = (j.kybd > 0)
             ? clampf(j.cutoff * fastPow2((j.kybd * 0.01f) * fastLog2(freq * (1.0f / 220.0f))), 45.0f, 14000.0f)
             : j.cutoff;
         float envSpan = (j.envPol > 0) ? ((j.envMod * 0.01f) * 6200.0f) : -((j.envMod * 0.01f) * baseCut * 0.85f);
-        float cutHz = clampf(baseCut + envSpan * e, 45.0f, 15000.0f);
-        if (p.pitchBend != 0.0f && j.bendVcf > 0) {
-            cutHz = clampf(cutHz * fastPow2(p.pitchBend * (j.bendVcf * 0.025f)), 45.0f, 15000.0f);
-        }
+        float cutHz = clampf((baseCut + envSpan * e) * c.bendVcfMult, 45.0f, 15000.0f);
         float vcfLfoTot = minf(1.2f, (j.vcfLfo * 0.01f) + p.modWheel * (j.modVcf * 0.01f));
         if (vcfLfoTot > 0.001f) cutHz = clampf(cutHz * fastPow2(lfoVal * vcfLfoTot * 1.4f), 45.0f, 15000.0f);
 
@@ -324,22 +397,32 @@ struct JunoVoice {
     inline float stepAudio(const JunoParams& j, const JunoBlockCoefs& c) {
         if (curVca <= 0.0001f) return 0.0f;
         float sum = 0.0f;
+        // Phase unique partagée Saw + Pulse : 1 seul polyBlepFast(ph) au lieu de 2 !
+        float ph = saw[1].phase;
+        float dt = saw[1].dt;
+        float invDt = saw[1].invDt;
+        float blep0 = (j.saw || j.sqr) ? PolyBlepOsc::polyBlepFast(ph, dt, invDt) : 0.0f;
         if (j.saw) {
+            float sMain = (2.0f * ph - 1.0f) - blep0;
             if (j.keyMode == JUNO_UNISON) {
-                sum += (saw[0].renderSawFast() + saw[1].renderSawFast() + saw[2].renderSawFast()) * (0.40f * c.norm);
+                sum += (saw[0].renderSawFast() + sMain + saw[2].renderSawFast()) * (0.40f * c.norm);
             } else {
-                sum += saw[1].renderSawFast() * c.norm;
+                sum += sMain * c.norm;
             }
         }
-        if (j.sqr)        sum += pwmOsc.renderPulseFast(curDuty) * (0.95f * c.norm);
+        if (j.sqr) {
+            float p = (ph < curDuty) ? 1.0f : -1.0f;
+            p += blep0;
+            float p2 = ph - curDuty;
+            if (p2 < 0.0f) p2 += 1.0f;
+            p -= PolyBlepOsc::polyBlepFast(p2, dt, invDt);
+            p -= (2.0f * curDuty - 1.0f);
+            sum += p * (0.95f * c.norm);
+        }
+        saw[1].advance();
         if (c.gSub > 0.f) sum += subOsc.renderPulseFast(0.50f) * c.gSub;
         if (c.gNoise > 0) sum += s_noise.white() * c.gNoise;
 
-        if (j.hpf != 1) {
-            float lp, bp, hp;
-            hpf.processFast(sum, lp, bp, hp);
-            sum = (j.hpf == 0) ? (sum + lp * 0.85f) : hp;
-        }
         return ladder.processLPFast(sum) * curVca;
     }
 };
@@ -347,6 +430,8 @@ struct JunoVoice {
 struct JunoBank {
     static constexpr int MAX_VOICES = 3;
     JunoVoice voices[MAX_VOICES];
+    SvfFilter globalHpf; // HPF global unique post-sommation (comme le vrai circuit Roland Juno-106 -> 3× moins de CPU !)
+    uint8_t   lastHpfMode = 255;
     float lastHz = 0.0f;
     float globalLfoPhase = 0.0f;
     uint32_t clockTick = 0;
@@ -357,20 +442,28 @@ struct JunoBank {
         if (j.keyMode == JUNO_UNISON) {
             bool leg = voices[0].gate;
             voices[0].trigger(keyIdx, hz, (j.porta > 4 && lastHz > 0) ? lastHz : hz, leg, clockTick);
-            voices[1].release(); voices[2].release();
+            for (int i = 1; i < MAX_VOICES; ++i) voices[i].release();
             lastHz = hz; return;
         }
         int slot = -1;
-        for (int i = 0; i < MAX_VOICES; ++i)
-            if (voices[i].keyIdx == static_cast<int8_t>(keyIdx) && voices[i].isActive()) { slot = i; break; }
+        // POLY 2 vole la même touche en release (portamento), POLY 1 préfère une voix libre (gardant les queues)
+        if (j.keyMode == JUNO_POLY2) {
+            for (int i = 0; i < MAX_VOICES; ++i)
+                if (voices[i].keyIdx == static_cast<int8_t>(keyIdx) && voices[i].isActive()) { slot = i; break; }
+        }
         if (slot < 0)
             for (int i = 0; i < MAX_VOICES; ++i) if (!voices[i].isActive()) { slot = i; break; }
         if (slot < 0) {
-            uint32_t oldest = 0xFFFFFFFFu;
-            for (int i = 0; i < MAX_VOICES; ++i)
-                if (voices[i].age < oldest) { oldest = voices[i].age; slot = i; }
+            // Priorité au vol d'une voix déjà relâchée (!gate), sinon la plus ancienne
+            uint32_t oldestRel = 0xFFFFFFFFu, oldestAny = 0xFFFFFFFFu;
+            int relSlot = -1, anySlot = 0;
+            for (int i = 0; i < MAX_VOICES; ++i) {
+                if (!voices[i].gate && voices[i].age < oldestRel) { oldestRel = voices[i].age; relSlot = i; }
+                if (voices[i].age < oldestAny) { oldestAny = voices[i].age; anySlot = i; }
+            }
+            slot = (relSlot >= 0) ? relSlot : anySlot;
         }
-        float startHz = (j.porta > 4 && lastHz > 0) ? lastHz : hz;
+        float startHz = (j.keyMode == JUNO_POLY2 && j.porta > 4 && lastHz > 0) ? lastHz : hz;
         voices[slot].trigger(keyIdx, hz, startHz, false, clockTick);
         lastHz = hz;
     }
@@ -380,7 +473,8 @@ struct JunoBank {
     }
     void allOff() { for (int i = 0; i < MAX_VOICES; ++i) voices[i].release(); }
     inline bool isAnyActive() const {
-        return voices[0].isActive() || voices[1].isActive() || voices[2].isActive();
+        for (int i = 0; i < MAX_VOICES; ++i) if (voices[i].isActive()) return true;
+        return false;
     }
 
     void prepareBlock(const StudioParams& p, JunoBlockCoefs& c) {
@@ -394,29 +488,112 @@ struct JunoBank {
         float cnt    = (j.saw ? 1.0f : 0.0f) + (j.sqr ? 1.0f : 0.0f) + (j.sub > 0 ? 0.75f : 0.0f) + (j.noise > 0 ? 0.3f : 0.0f);
         c.norm       = 0.60f * fastInv(maxf(0.8f, fastSqrt(cnt)));
         c.pwmDepth   = clampf((j.pwm * 0.01f) + p.modWheel * (j.modPwm * 0.01f), 0.0f, 0.98f);
-        c.gSub       = (j.sub > 0) ? (j.sub * 0.0082f * c.norm) : 0.0f;
-        c.gNoise     = (j.noise > 0) ? (j.noise * 0.0055f * c.norm) : 0.0f;
+        c.gSub        = (j.sub > 0) ? (j.sub * 0.0082f * c.norm) : 0.0f;
+        c.gNoise      = (j.noise > 0) ? (j.noise * 0.0055f * c.norm) : 0.0f;
+        c.bendDcoMult = (p.pitchBend != 0.0f && j.bendDco > 0)
+            ? fastPow2(p.pitchBend * static_cast<float>(j.bendDco) * 0.08333333f) : 1.0f;
+        c.bendVcfMult = (p.pitchBend != 0.0f && j.bendVcf > 0)
+            ? fastPow2(p.pitchBend * (j.bendVcf * 0.025f)) : 1.0f;
+        if (lastHpfMode != j.hpf) {
+            lastHpfMode = j.hpf;
+            if (j.hpf == 0)      globalHpf.setCoefs(115.0f, 0.80f);
+            else if (j.hpf == 2) globalHpf.setCoefs(240.0f, 0.72f);
+            else if (j.hpf == 3) globalHpf.setCoefs(700.0f, 0.72f);
+        }
     }
 
     inline void updateCR(const StudioParams& p, const JunoBlockCoefs& c) {
         globalLfoPhase += clampf(p.juno.lfoRate * INV_CR, 0.0f, 0.45f);
         if (globalLfoPhase >= 1.0f) globalLfoPhase -= 1.0f;
-        float gLfoSin = fastSin01(globalLfoPhase);
+        float gLfoSin = fastSin01Wrapped(globalLfoPhase);
         activeCount = 0;
         for (int i = 0; i < MAX_VOICES; ++i) if (voices[i].isActive()) ++activeCount;
-        if (activeCount == 0) return;
-        float scale = (activeCount > 1) ? 0.22f : 0.30f;
+        if (activeCount == 0) {
+            if (s_junoChorus.drainSamples > 0) s_junoChorus.updateCR(p.juno.chorus);
+            return;
+        }
+        s_junoChorus.drainSamples = 320;
+        // Gain par voix constant (aligné sur Stylo/Mini-D/Odyssey) : zéro saut de volume entre 1 et 3 voix !
+        constexpr float scale = 0.44f;
         for (int i = 0; i < MAX_VOICES; ++i)
             if (voices[i].isActive()) voices[i].updateCR(p, c, scale, gLfoSin);
         s_junoChorus.updateCR(p.juno.chorus);
     }
 
-    inline void stepAudio(const JunoParams& j, const JunoBlockCoefs& c, float& outL, float& outR) {
-        if (activeCount == 0) { outL = outR = 0.0f; return; }
-        float mono = 0.0f;
-        for (int i = 0; i < MAX_VOICES; ++i)
-            if (voices[i].isActive()) mono += voices[i].stepAudio(j, c);
-        s_junoChorus.processFast(mono, j.chorus, outL, outR);
+    IRAM_ATTR __attribute__((noinline))
+    void renderSubBlock(const JunoParams& j, const JunoBlockCoefs& c, float* outL, float* outR, int n, float gain) {
+        if (activeCount == 0) {
+            if (s_junoChorus.drainSamples > 0) {
+                int dn = (s_junoChorus.drainSamples < n) ? s_junoChorus.drainSamples : n;
+                s_junoChorus.drainSamples -= dn;
+                for (int jIdx = 0; jIdx < dn; ++jIdx) {
+                    float l, r;
+                    s_junoChorus.processFast(0.0f, j.chorus, l, r);
+                    outL[jIdx] = fastTanh(l * 1.65f) * gain;
+                    outR[jIdx] = fastTanh(r * 1.65f) * gain;
+                }
+                for (int jIdx = dn; jIdx < n; ++jIdx) { outL[jIdx] = 0.0f; outR[jIdx] = 0.0f; }
+            } else {
+                for (int jIdx = 0; jIdx < n; ++jIdx) { outL[jIdx] = 0.0f; outR[jIdx] = 0.0f; }
+            }
+            return;
+        }
+        float monoBuf[CTRL_DIV];
+        for (int jIdx = 0; jIdx < n; ++jIdx) monoBuf[jIdx] = 0.0f;
+
+        // 1 boucle serrée par voix active : registres DCO + Ladder conservés sur les 16 échantillons !
+        const bool doSaw = j.saw, doSqr = j.sqr, isUni = (j.keyMode == JUNO_UNISON);
+        const float norm = c.norm, sqrG = 0.95f * norm, uniG = 0.40f * norm, gSub = c.gSub, gNoise = c.gNoise;
+        for (int vi = 0; vi < MAX_VOICES; ++vi) {
+            JunoVoice& v = voices[vi];
+            if (!v.isActive() || v.curVca <= 0.0001f) continue;
+            float ph = v.saw[1].phase;
+            const float dt = v.saw[1].dt, invDt = v.saw[1].invDt, duty = v.curDuty, dcOff = 2.0f * duty - 1.0f;
+            float s0 = v.ladder.s[0], s1 = v.ladder.s[1], s2 = v.ladder.s[2], s3 = v.ladder.s[3];
+            const float lg = v.ladder.g, lk = v.ladder.k, vca = v.curVca;
+            for (int jIdx = 0; jIdx < n; ++jIdx) {
+                float sum = 0.0f;
+                float blep0 = (doSaw || doSqr) ? PolyBlepOsc::polyBlepFast(ph, dt, invDt) : 0.0f;
+                if (doSaw) {
+                    float sMain = (2.0f * ph - 1.0f) - blep0;
+                    sum += isUni ? ((v.saw[0].renderSawFast() + sMain + v.saw[2].renderSawFast()) * uniG) : (sMain * norm);
+                }
+                if (doSqr) {
+                    float p = (ph < duty) ? 1.0f : -1.0f;
+                    p += blep0;
+                    float p2 = ph - duty; if (p2 < 0.0f) p2 += 1.0f;
+                    p -= PolyBlepOsc::polyBlepFast(p2, dt, invDt);
+                    sum += (p - dcOff) * sqrG;
+                }
+                ph += dt; if (ph >= 1.0f) ph -= 1.0f;
+                if (gSub > 0.0f)   sum += v.subOsc.renderPulseFast(0.50f) * gSub;
+                if (gNoise > 0.0f) sum += s_noise.white() * gNoise;
+
+                float u = fastTanh(sum - lk * s3);
+                s0 += lg * (u  - s0);
+                s1 += lg * (s0 - s1);
+                s2 += lg * (s1 - s2);
+                s3 += lg * (s2 - s3);
+                monoBuf[jIdx] += s3 * vca;
+            }
+            v.saw[1].phase = ph;
+            v.ladder.s[0] = s0; v.ladder.s[1] = s1; v.ladder.s[2] = s2; v.ladder.s[3] = s3;
+        }
+
+        // HPF global unique + Stereo BBD Chorus en IRAM
+        const uint8_t hpfM = j.hpf, chM = j.chorus;
+        for (int jIdx = 0; jIdx < n; ++jIdx) {
+            float m = monoBuf[jIdx];
+            if (hpfM != 1) {
+                float lp, bp, hp;
+                globalHpf.processFast(m, lp, bp, hp);
+                m = (hpfM == 0) ? (m + lp * 0.85f) : hp;
+            }
+            float l, r;
+            s_junoChorus.processFast(m, chM, l, r);
+            outL[jIdx] = fastTanh(l * 1.65f) * gain;
+            outR[jIdx] = fastTanh(r * 1.65f) * gain;
+        }
     }
 } s_juno;
 
@@ -427,7 +604,7 @@ static constexpr float ARP_LFO_DIV_MULTS[9] = {
 
 struct ArpBlockCoefs {
     float aAtk, aDec, aRel, arAtk, arRel, portaCR, lagCR;
-    float v1Mult, v1LfHz, v2Mult, g1, g2, gAux;
+    float v1Mult, v1LfHz, v2Mult, ppcBend, g1, g2, gAux;
     float lfoDtCR, sh1Amt, sh2Amt, v2CrossFm;
 };
 
@@ -495,6 +672,7 @@ struct OdysseyState {
         c.v1Mult = fastPow2(st1 * (1.0f / 12.0f));
         c.v1LfHz = clampf(2.0f * fastPow2(st1 * (1.0f / 7.5f)), 0.2f, 25.0f);
         c.v2Mult = fastPow2(st2 * (1.0f / 12.0f));
+        c.ppcBend = (p.pitchBend != 0.0f) ? fastPow2(p.pitchBend * (2.0f / 12.0f)) : 1.0f;
 
         float effLfoHz = clampf(a.lfoRate, 0.2f, 20.0f);
         if (a.lfoTempoSync) {
@@ -529,10 +707,14 @@ struct OdysseyState {
         bool lfoRise = false;
         if (lfo.phase >= 1.0f) { lfo.phase -= 1.0f; lfoRise = true; }
         bool lfoFall = (prevLfoPhase < 0.5f && lfo.phase >= 0.5f);
-        float lfoSin = fastSin01(lfo.phase);
+        float lfoSin = fastSin01Wrapped(lfo.phase);
         float lfoSqr = (lfo.phase < 0.5f) ? 1.0f : -1.0f;
 
-        // LFO REPEAT / AUTO REPEAT sur ADSR et AR
+        // LFO REPEAT / AUTO REPEAT sur ADSR et AR + coupure propre si autoRepeat repasse OFF sans touche tenue
+        if (!gate && !a.autoRepeat) {
+            if (!a.adsrLfoRpt && adsr.stage != AdsrEnv::IDLE && adsr.stage != AdsrEnv::RELEASE) adsr.gateOff();
+            if (!a.arLfoRpt   && ar.stage   != AdsrEnv::IDLE && ar.stage   != AdsrEnv::RELEASE) ar.gateOff();
+        }
         if (lfoRise && (gate || a.autoRepeat)) {
             if (a.adsrLfoRpt) adsr.gateOn(true);
             if (a.arLfoRpt)   ar.gateOn(true);
@@ -548,7 +730,7 @@ struct OdysseyState {
         // VCA parallèle authentique : Enveloppe × VCA Level + VCA Initial Gain (Drone)
         float vcaEnv  = (a.vcaAr ? eAr : eAdsr) * (a.vcaLvl * 0.01f) * 0.36f;
         float vcaInit = (a.vcaGain * 0.01f) * 0.32f;
-        curVca = minf(0.45f, vcaEnv + vcaInit);
+        curVca = minf(0.30f, (vcaEnv + vcaInit) * 0.68f);
         if (curVca <= 0.0001f) return;
 
         baseHzLo += (targetHzLo - baseHzLo) * c.portaCR;
@@ -558,12 +740,11 @@ struct OdysseyState {
         if (!a.shTrigKybd && lfoRise) shHeld = sampleShMixNow(a, c.sh1Amt, c.sh2Amt);
         shLag += (shHeld - shLag) * c.lagCR;
 
-        // PPC Pitch Bend & Mod Wheel (vibrato sinus)
-        float ppcBend = fastPow2(p.pitchBend * (2.0f / 12.0f));
+        // PPC Pitch Bend (précalculé par bloc) & Mod Wheel (vibrato sinus)
         float ppcVib  = (p.modWheel > 0.01f) ? (lfoSin * p.modWheel * (0.45f / 12.0f)) : 0.0f;
 
         // VCO-1 (AUDIO KYBD ON / LF KYBD OFF + 2×FM + PWM continu)
-        float v1Base = a.v1Kybd ? (baseHzLo * c.v1Mult * ppcBend) : c.v1LfHz;
+        float v1Base = a.v1Kybd ? (baseHzLo * c.v1Mult * c.ppcBend) : c.v1LfHz;
         float v1FmOct = ppcVib;
         if (a.v1Fm1 > 0) v1FmOct += (a.v1Fm1Sqr ? lfoSqr : lfoSin) * (a.v1Fm1 * (1.2f / 1200.0f));
         if (a.v1Fm2 > 0) v1FmOct += (a.v1Fm2Adsr ? (eAdsr * (12.0f / 1200.0f)) : (shLag * (7.5f / 1200.0f))) * a.v1Fm2;
@@ -571,7 +752,7 @@ struct OdysseyState {
         vco1.setFreq(v1Hz);
 
         // VCO-2 (Duophonie + 2×FM + Hard Sync Sweep + PWM continu)
-        float v2Base = (a.duo ? baseHzHi : baseHzLo) * c.v2Mult * ppcBend;
+        float v2Base = (a.duo ? baseHzHi : baseHzLo) * c.v2Mult * c.ppcBend;
         float v2FmOct = ppcVib;
         if (a.v2Fm1 > 0 && !a.v2Fm1ShMix) v2FmOct += lfoSin * (a.v2Fm1 * (1.2f / 1200.0f));
         if (a.v2Fm2 > 0) {
@@ -607,49 +788,62 @@ struct OdysseyState {
         else               vcf24.setCoefs(cut, a.res * 0.01f);
     }
 
-    inline float stepAudio(const OdysseyParams& a, const ArpBlockCoefs& c) {
-        if (curVca <= 0.0001f) return 0.0f;
-
-        // Cross-FM audio-rate vers VCO-2 depuis le S/H MIXER (2 multiplications !)
-        float savedDt2 = vco2.dt;
-        if (c.v2CrossFm > 0.0f) {
-            float shMix = sampleShMixNow(a, c.sh1Amt, c.sh2Amt);
-            vco2.dt = clampf(savedDt2 * (1.0f + shMix * c.v2CrossFm), 1e-5f, 0.45f);
+    IRAM_ATTR __attribute__((noinline))
+    void renderSubBlock(const OdysseyParams& a, const ArpBlockCoefs& c, float* outL, float* outR, int n, float gain) {
+        if (curVca <= 0.0001f) {
+            for (int j = 0; j < n; ++j) { outL[j] = 0.0f; outR[j] = 0.0f; }
+            return;
         }
+        const float savedDt2 = vco2.dt, savedInvDt2 = vco2.invDt;
+        const bool  useFm = (c.v2CrossFm > 0.0f);
+        const bool  useSync = a.sync, v1Saw = (a.v1Wav == WAVE_SAW), v2Saw = (a.v2Wav == WAVE_SAW);
+        const bool  useAux = (c.gAux > 0.0f), auxRing = a.auxRing, nPink = a.noisePink;
+        const bool  useHpf = (a.hpf > 24.0f), useDrv = a.drive;
+        const uint8_t rev = a.vcfRev;
+        const float d1 = curDuty1, d2 = curDuty2, g1 = c.g1, g2 = c.g2, gAux = c.gAux, vca = curVca;
 
-        bool wrap1 = (vco1.phase + vco1.dt) >= 1.0f;
-        float s1 = (a.v1Wav == WAVE_SAW) ? vco1.renderSawFast() : vco1.renderPulseFast(curDuty1);
-        if (a.sync && wrap1) vco2.phase = 0.0f;
-        float s2 = (a.v2Wav == WAVE_SAW) ? vco2.renderSawFast() : vco2.renderPulseFast(curDuty2);
-        vco2.dt = savedDt2;
-
-        float aux = 0.0f;
-        if (c.gAux > 0.0f) {
-            if (a.auxRing) {
-                float sq1 = (vco1.phase < 0.5f) ? 1.0f : -1.0f;
-                float sq2 = (vco2.phase < 0.5f) ? 1.0f : -1.0f;
-                aux = sq1 * sq2;
-            } else {
-                aux = a.noisePink ? s_noise.pink() : s_noise.white();
+        for (int j = 0; j < n; ++j) {
+            if (useFm) {
+                float shMix = sampleShMixNow(a, c.sh1Amt, c.sh2Amt);
+                float fmMult = clampf(1.0f + shMix * c.v2CrossFm, 0.12f, 3.0f);
+                float newDt2 = clampf(savedDt2 * fmMult, 1e-5f, 0.45f);
+                vco2.dt    = newDt2;
+                vco2.invDt = fastInvApprox(newDt2);
             }
+            bool wrap1 = (vco1.phase + vco1.dt) >= 1.0f;
+            float s1 = v1Saw ? vco1.renderSawFast() : vco1.renderPulseFast(d1);
+            if (useSync && wrap1) vco2.phase = 0.0f;
+            float s2 = v2Saw ? vco2.renderSawFast() : vco2.renderPulseFast(d2);
+
+            float aux = 0.0f;
+            if (useAux) {
+                if (auxRing) {
+                    aux = ((vco1.phase < 0.5f) ? 1.0f : -1.0f) * ((vco2.phase < 0.5f) ? 1.0f : -1.0f);
+                } else {
+                    aux = nPink ? s_noise.pink() : s_noise.white();
+                }
+            }
+            float mix = s1 * g1 + s2 * g2 + aux * gAux;
+            float filt;
+            if (rev == 1) {
+                float lp, bp, hp;
+                vcf12.processFast(mix, lp, bp, hp);
+                filt = lp;
+            } else {
+                filt = vcf24.processLPFast((rev == 2) ? fastTanh(mix * 1.35f) : mix);
+            }
+            if (useHpf) {
+                float lp, bp, hp;
+                hpf.processFast(filt, lp, bp, hp);
+                filt = hp;
+            }
+            float out = filt * vca;
+            if (useDrv) out = fastTanh(out * 1.75f) * 0.62f;
+            float v = fastTanh(out * 1.65f) * gain;
+            outL[j] = outR[j] = v;
         }
-        float mix = s1 * c.g1 + s2 * c.g2 + aux * c.gAux;
-        float filt = 0.0f;
-        if (a.vcfRev == 1) {
-            float lp, bp, hp;
-            vcf12.processFast(mix, lp, bp, hp);
-            filt = lp;
-        } else {
-            filt = vcf24.processLPFast((a.vcfRev == 2) ? fastTanh(mix * 1.35f) : mix);
-        }
-        if (a.hpf > 24.0f) {
-            float lp, bp, hp;
-            hpf.processFast(filt, lp, bp, hp);
-            filt = hp;
-        }
-        float out = filt * curVca;
-        if (a.drive) out = fastTanh(out * 2.0f) * 0.80f;
-        return out;
+        vco2.dt    = savedDt2;
+        vco2.invDt = savedInvDt2;
     }
 } s_odyssey;
 
@@ -657,7 +851,7 @@ struct OdysseyState {
 struct ProOneBlockCoefs {
     float fAtk, fDec, fRel, aAtk, aDec, aRel;
     float glideCR, lfoDtCR;
-    float aMult, bMult, bLfHz, tuneMult;
+    float aMult, bMult, bLfHz, bendTuneMult;
     float gA, gB, gN, volGain;
     float mFil, mOscB, mLfo;
 };
@@ -710,7 +904,8 @@ struct ProOneState {
 
         float octA = static_cast<float>(static_cast<int>(po.aOct) - 1);
         float octB = static_cast<float>(static_cast<int>(po.bOct) - 1);
-        c.tuneMult = fastPow2(static_cast<float>(po.tune) * (1.0f / 1200.0f));
+        float tuneMult = fastPow2(static_cast<float>(po.tune) * (1.0f / 1200.0f));
+        c.bendTuneMult = ((p.pitchBend != 0.0f) ? fastPow2(p.pitchBend * (2.0f / 12.0f)) : 1.0f) * tuneMult;
         c.aMult    = fastPow2(octA + static_cast<float>(po.aFreq) * (1.0f / 1200.0f));
         c.bMult    = fastPow2(octB + static_cast<float>(po.bFreq) * (1.0f / 1200.0f));
         c.bLfHz    = clampf(2.5f * fastPow2((static_cast<float>(po.bOct) - 1.0f) + static_cast<float>(po.bFreq) * (1.0f / 600.0f)), 0.15f, 32.0f);
@@ -720,7 +915,7 @@ struct ProOneState {
         c.gA = po.mixA * 0.01f * norm;
         c.gB = po.mixB * 0.01f * norm;
         c.gN = po.mixNoise * 0.01f * norm * 0.55f;
-        c.volGain = (po.vol * 0.01f) * 0.36f;
+        c.volGain = (po.vol * 0.01f) * 0.48f;
 
         c.mFil  = po.mFilAmt  * 0.01f;
         c.mOscB = po.mOscBAmt * 0.01f;
@@ -746,13 +941,18 @@ struct ProOneState {
             fEnv.gateOn(false);
             aEnv.gateOn(false);
         }
+        // Coupure propre si DRONE/REPEAT viennent d'être désactivés sans touche tenue
+        if (!gate && !po.drone && !po.repeat && aEnv.stage != AdsrEnv::IDLE && aEnv.stage != AdsrEnv::RELEASE) {
+            fEnv.gateOff();
+            aEnv.gateOff();
+        }
 
         float lfoSig = 0.0f;
         int lfoCnt = 0;
         if (po.lfoSaw) { lfoSig += (2.0f * lfo.phase - 1.0f); ++lfoCnt; }
         if (po.lfoTri) { float t = (lfo.phase < 0.5f) ? (4.0f * lfo.phase - 1.0f) : (3.0f - 4.0f * lfo.phase); lfoSig += t; ++lfoCnt; }
         if (po.lfoSqr) { lfoSig += (lfo.phase < 0.5f ? 1.0f : -1.0f); ++lfoCnt; }
-        if (lfoCnt > 1) lfoSig *= fastInv(static_cast<float>(lfoCnt));
+        if (lfoCnt > 1) lfoSig *= (lfoCnt == 2) ? 0.5f : 0.33333334f;
 
         float eF = fEnv.stepCR(c.fAtk, c.fDec, po.fS * 0.01f, c.fRel);
         float eA = po.drone ? maxf(0.85f, aEnv.stepCR(c.aAtk, c.aDec, po.aS * 0.01f, c.aRel))
@@ -788,12 +988,12 @@ struct ProOneState {
             return (d == 1) ? dirBus : ((d == 2) ? whBus : 0.0f);
         };
 
-        float bend = fastPow2(p.pitchBend * (2.0f / 12.0f)) * c.tuneMult;
+        float bend = c.bendTuneMult;
         float aMod = destVal(po.dAFreq);
         float bMod = destVal(po.dBFreq);
         float aOctMod = aMod * (po.sync ? 2.5f : 1.0f);
         float aHz = baseHz * c.aMult * bend * ((aOctMod != 0.0f) ? fastPow2(aOctMod) : 1.0f);
-        float bHz = (po.bLoFreq ? c.bLfHz : ((po.bKybd ? baseHz : 220.0f) * c.bMult * bend))
+        float bHz = (po.bLoFreq ? c.bLfHz : ((po.bKybd ? baseHz : 110.0f) * c.bMult * bend))
                   * ((bMod != 0.0f) ? fastPow2(bMod) : 1.0f);
         oscA.setFreq(aHz);
         oscB.setFreq(bHz);
@@ -811,41 +1011,77 @@ struct ProOneState {
         vcf.setCoefs(cut, po.res * 0.01f);
     }
 
-    inline float stepAudio(const ProOneParams& po, const ProOneBlockCoefs& c) {
-        if (curVca <= 0.0001f) return 0.0f;
-
-        // Osc B maître pour Hard Sync (Pro-One synchronise Osc A sur Osc B !)
-        bool wrapB = (oscB.phase + oscB.dt) >= 1.0f;
-        float sB = 0.0f;
-        int cntB = 0;
-        if (po.bSaw)   { sB += oscB.renderSawFast(); ++cntB; }
-        else           { oscB.phase += oscB.dt; if (oscB.phase >= 1.0f) oscB.phase -= 1.0f; }
-        float phB = oscB.phase;
-        if (po.bTri)   { sB += (phB < 0.5f) ? (4.0f * phB - 1.0f) : (3.0f - 4.0f * phB); ++cntB; }
-        if (po.bPulse) { sB += (phB < curDutyB) ? 1.0f : -1.0f; ++cntB; }
-        if (cntB > 1) sB *= (cntB == 2) ? 0.65f : 0.48f;
-
-        // Poly-Mod audio-rate : Osc B -> Osc A Freq
-        float savedDtA = oscA.dt;
-        if (aModOscB != 0.0f) {
-            oscA.dt = clampf(savedDtA * (1.0f + sB * aModOscB), 1e-5f, 0.45f);
+    IRAM_ATTR __attribute__((noinline))
+    void renderSubBlock(const ProOneParams& po, const ProOneBlockCoefs& c, float* outL, float* outR, int n, float gain) {
+        if (curVca <= 0.0001f) {
+            for (int j = 0; j < n; ++j) { outL[j] = 0.0f; outR[j] = 0.0f; }
+            return;
         }
-        if (po.sync && wrapB) oscA.phase = 0.0f;
+        const float savedDtA = oscA.dt, savedInvDtA = oscA.invDt;
+        const float dtB = oscB.dt, invDtB = oscB.invDt;
+        const float dA = curDutyA, dB = curDutyB;
+        const float dcA = 2.0f * dA - 1.0f, dcB = 2.0f * dB - 1.0f;
+        const float gA = c.gA, gB = c.gB, gN = c.gN;
+        const float modA = aModOscB, modF = filtModOscB;
+        const bool  bSaw = po.bSaw, bTri = po.bTri, bPls = po.bPulse;
+        const bool  aSaw = po.aSaw, aPls = po.aPulse, doSync = po.sync;
+        const int   cntB = (bSaw ? 1 : 0) + (bTri ? 1 : 0) + (bPls ? 1 : 0);
+        const float normB = (cntB == 3) ? 0.48f : ((cntB == 2) ? 0.65f : 1.0f);
+        const float normA = (aSaw && aPls) ? 0.65f : 1.0f;
+        const float vcaScale = curVca * 1.65f;
+        float phA = oscA.phase, phB = oscB.phase;
+        float s0 = vcf.s[0], s1 = vcf.s[1], s2 = vcf.s[2], s3 = vcf.s[3];
+        const float baseG = vcf.g, lk = vcf.k;
 
-        float sA = 0.0f;
-        int cntA = 0;
-        if (po.aSaw)   { sA += oscA.renderSawFast(); ++cntA; }
-        else           { oscA.phase += oscA.dt; if (oscA.phase >= 1.0f) oscA.phase -= 1.0f; }
-        if (po.aPulse) { sA += (oscA.phase < curDutyA) ? 1.0f : -1.0f; ++cntA; }
-        if (cntA > 1) sA *= 0.65f;
-        oscA.dt = savedDtA;
+        for (int j = 0; j < n; ++j) {
+            bool wrapB = (phB + dtB) >= 1.0f;
+            float blepB = (bSaw || bPls) ? PolyBlepOsc::polyBlepFast(phB, dtB, invDtB) : 0.0f;
+            float sB = 0.0f;
+            if (bSaw) sB += (2.0f * phB - 1.0f) - blepB;
+            if (bTri) sB += (phB < 0.5f) ? (4.0f * phB - 1.0f) : (3.0f - 4.0f * phB);
+            if (bPls) {
+                float p = (phB < dB) ? 1.0f : -1.0f;
+                p += blepB;
+                float t2 = phB - dB; if (t2 < 0.0f) t2 += 1.0f;
+                p -= PolyBlepOsc::polyBlepFast(t2, dtB, invDtB);
+                sB += p - dcB;
+            }
+            phB += dtB; if (phB >= 1.0f) phB -= 1.0f;
+            sB *= normB;
 
-        float nSig = (c.gN > 0.0f) ? s_noise.white() : 0.0f;
-        float mix = sA * c.gA + sB * c.gB + nSig * c.gN;
-        if (filtModOscB != 0.0f) mix += sB * filtModOscB * 0.25f;
-        // Caractère chaud & punchy CEM3320
-        float filt = vcf.processLPFast(fastTanh(mix * 1.25f));
-        return filt * curVca;
+            float dtA = savedDtA, invDtA = savedInvDtA;
+            if (modA != 0.0f) {
+                float fmMult = clampf(1.0f + sB * modA, 0.12f, 3.0f);
+                dtA    = clampf(savedDtA * fmMult, 1e-5f, 0.45f);
+                invDtA = fastInvApprox(dtA);
+            }
+            if (doSync && wrapB) phA = 0.0f;
+
+            float blepA = (aSaw || aPls) ? PolyBlepOsc::polyBlepFast(phA, dtA, invDtA) : 0.0f;
+            float sA = 0.0f;
+            if (aSaw) sA += (2.0f * phA - 1.0f) - blepA;
+            if (aPls) {
+                float p = (phA < dA) ? 1.0f : -1.0f;
+                p += blepA;
+                float t2 = phA - dA; if (t2 < 0.0f) t2 += 1.0f;
+                p -= PolyBlepOsc::polyBlepFast(t2, dtA, invDtA);
+                sA += p - dcA;
+            }
+            phA += dtA; if (phA >= 1.0f) phA -= 1.0f;
+            sA *= normA;
+
+            float mix = sA * gA + sB * gB + ((gN > 0.0f) ? (s_noise.white() * gN) : 0.0f);
+            float lg = (modF != 0.0f) ? clampf(baseG * (1.0f + sB * modF * 1.15f), 0.003f, 0.68f) : baseG;
+            float u = fastTanh(fastTanh(mix * 1.25f) - lk * s3);
+            s0 += lg * (u  - s0);
+            s1 += lg * (s0 - s1);
+            s2 += lg * (s1 - s2);
+            s3 += lg * (s2 - s3);
+            float v = fastTanh(s3 * vcaScale) * gain;
+            outL[j] = outR[j] = v;
+        }
+        oscA.phase = phA; oscB.phase = phB;
+        vcf.s[0] = s0; vcf.s[1] = s1; vcf.s[2] = s2; vcf.s[3] = s3;
     }
 } s_proone;
 
@@ -882,25 +1118,42 @@ struct Tb303State {
         if (gateTicks > 0) {
             --gateTicks;
             float amp = minf(0.75f, 0.44f + accentBoost * 0.24f);
-            vcaEnv += (amp - vcaEnv) * 0.09f;
+            vcaEnv += (amp - vcaEnv) * 0.17f;
         } else {
-            vcaEnv *= 0.990f;
+            vcaEnv *= 0.980f;
             if (vcaEnv < 0.0004f) { vcaEnv = 0.0f; return; }
         }
-        if (sliding) freq += (targetFreq - freq) * 0.009f; // Vrai slide 303 (~60 ms)
+        if (sliding) freq += (targetFreq - freq) * 0.018f; // Vrai slide 303 (~60 ms)
         else freq = targetFreq;
         osc.setFreq(freq);
 
         filtEnv *= (accentBoost > 0.01f) ? fCoefAccCR : fCoefNormCR;
+        if (filtEnv < 1e-5f) filtEnv = 0.0f;
         float cutHz = clampf(tb.cutoff + (tb.envMod * 0.01f) * (4200.0f + accentBoost * 4600.0f) * filtEnv, 70.0f, 14500.0f);
         float reso01 = clampf((tb.reso * 0.01f) * (0.92f + accentBoost * 0.08f), 0.0f, 0.96f);
         ladder.setCoefs(cutHz, reso01);
     }
 
-    inline float stepAudio(const TbParams& tb) {
-        if (vcaEnv <= 0.0f) return 0.0f;
-        float raw = tb.square ? osc.renderPulseFast(0.42f) : osc.renderSawFast();
-        return ladder.processLPFast(raw) * vcaEnv;
+    IRAM_ATTR __attribute__((noinline))
+    void renderSubBlock(const TbParams& tb, float* out, int n, float gain) {
+        if (vcaEnv <= 0.0f) {
+            for (int j = 0; j < n; ++j) out[j] = 0.0f;
+            return;
+        }
+        const bool isSq = tb.square;
+        const float amp = vcaEnv * gain;
+        float s0 = ladder.s[0], s1 = ladder.s[1], s2 = ladder.s[2], s3 = ladder.s[3];
+        const float lg = ladder.g, lk = ladder.k;
+        for (int j = 0; j < n; ++j) {
+            float raw = isSq ? osc.renderPulseFast(0.42f) : osc.renderSawFast();
+            float u = fastTanh(raw - lk * s3);
+            s0 += lg * (u  - s0);
+            s1 += lg * (s0 - s1);
+            s2 += lg * (s1 - s2);
+            s3 += lg * (s2 - s3);
+            out[j] = s3 * amp;
+        }
+        ladder.s[0] = s0; ladder.s[1] = s1; ladder.s[2] = s2; ladder.s[3] = s3;
     }
 } s_tb;
 
@@ -912,7 +1165,8 @@ struct DrumVoice {
     float   env = 0.0f, envCoef = 0.999f;
     float   pitchEnv = 0.0f, pitchCoef = 0.999f;
     float   fStart = 120.0f, fEnd = 45.0f;
-    float   amp = 0.0f, decay = 0.5f;
+    float   dtEnd = 0.001f, dtSpan = 0.002f;
+    float   amp = 0.0f, decay = 0.5f, extra = 0.55f;
     float   phase1 = 0.0f, phase2 = 0.0f, phase3 = 0.0f;
     float   dt1 = 0.01f, dt2 = 0.01f, dt3 = 0.01f;
     SvfFilter filt;
@@ -927,10 +1181,11 @@ struct DrumVoice {
         float accMult = isAcc ? (1.0f + (accPct * 0.01f) * 0.72f) : 0.85f;
         amp = (tr.level * 0.01f) * 1.15f * accMult;
         if (amp <= 0.005f) return;
-        active = true; is909 = model909; alt = tr.alt;
+        active = true; is909 = model909; alt = (!model909) && tr.alt;
         type = static_cast<uint8_t>(inst);
         float tone = tr.tone * 0.01f;
         decay = tr.decay * 0.01f;
+        extra = tr.extra * 0.01f;
         phase1 = phase2 = phase3 = 0.0f;
         sampAge = 0;
         env = 1.0f; pitchEnv = 1.0f;
@@ -939,18 +1194,18 @@ struct DrumVoice {
         float dur = 0.15f;
         switch (inst) {
             case TR_BD:
-                dur = is909 ? (0.18f + decay * 0.34f) : (0.18f + decay * 0.68f);
-                fStart = is909 ? (230.0f + tone * 130.0f) : (122.0f + tone * 55.0f);
-                fEnd   = is909 ? (54.0f + tone * 20.0f)   : (42.0f + tone * 18.0f);
-                pitchCoef = decayCoefMsSR(is909 ? 52.0f : 85.0f, 4.0f);
-                if (is909) filt.setCoefs(2400.0f, 1.5f);
+                dur = is909 ? (0.14f + decay * 0.42f) : (0.18f + decay * 0.68f);
+                fStart = is909 ? (200.0f + tone * 140.0f + extra * 110.0f) : (122.0f + tone * 55.0f);
+                fEnd   = is909 ? (44.0f + tone * 32.0f)   : (42.0f + tone * 18.0f);
+                pitchCoef = decayCoefMsSR(is909 ? 50.0f : 85.0f, 4.0f);
+                if (is909) filt.setCoefs(1800.0f + extra * 1800.0f, 1.4f);
                 break;
             case TR_SD:
-                dur = 0.10f + decay * 0.22f;
-                dt1 = ((is909 ? 215.0f : 172.0f) + (tone - 0.5f) * 70.0f) * INV_SR;
-                dt2 = ((is909 ? 323.0f : 345.0f) + (tone - 0.5f) * 110.0f) * INV_SR;
+                dur = is909 ? (0.08f + extra * 0.28f) : (0.10f + decay * 0.22f);
+                dt1 = ((is909 ? 195.0f : 172.0f) + (tone - 0.5f) * 85.0f) * INV_SR;
+                dt2 = ((is909 ? 323.0f : 345.0f) + (tone - 0.5f) * 125.0f) * INV_SR;
                 pitchCoef = decayCoefMsSR(42.0f, 1.0f);
-                filt.setCoefs(is909 ? 1900.0f : 1450.0f, 0.9f);
+                filt.setCoefs(is909 ? (1200.0f + extra * 2200.0f) : 1450.0f, 0.9f);
                 break;
             case TR_LT: case TR_MT: case TR_HT:
                 if (alt) {
@@ -1024,93 +1279,179 @@ struct DrumVoice {
         }
         sampLeft = static_cast<int>(dur * SAMPLE_RATE);
         envCoef  = decayCoefMsSR(dur * 1000.0f, 5.5f);
+        if (inst == TR_BD) {
+            dtEnd  = fEnd * INV_SR;
+            dtSpan = (fStart - fEnd) * INV_SR;
+        } else if (inst == TR_LT || inst == TR_MT || inst == TR_HT) {
+            dtEnd  = fStart * (alt ? 0.86f : 0.65f) * INV_SR;
+            dtSpan = fStart * (alt ? 0.34f : 0.65f) * INV_SR;
+        }
     }
 
-    inline float stepAudio() {
-        if (!active) return 0.0f;
-        if (--sampLeft <= 0 || env < 0.0005f) { active = false; return 0.0f; }
-        float curEnv = env;       env *= envCoef;
-        float curPitch = pitchEnv; pitchEnv *= pitchCoef;
-        ++sampAge;
+    // Rendu par sous-bloc de 16 éch. en IRAM : switch(type) HORS boucle -> zéro branchement par sample + 0 cache miss Flash !
+    IRAM_ATTR __attribute__((noinline))
+    void renderSubBlock(float* accum, int n) {
+        if (!active) return;
+        int count = (sampLeft < n) ? sampLeft : n;
+        if (count <= 0 || env < 0.0005f) { active = false; return; }
 
-        float out = 0.0f;
-        if (type == TR_BD) {
-            float f = fEnd + (fStart - fEnd) * curPitch;
-            phase1 += f * INV_SR; if (phase1 >= 1.0f) phase1 -= 1.0f;
-            out = fastSin01(phase1) * curEnv * 0.95f;
-            if (is909 && sampAge < 794) { // 18 ms @ 44.1 kHz
-                float lp, bp, hp;
-                filt.processFast(s_noise.white(), lp, bp, hp);
-                out += bp * curPitch * 0.45f;
+        float e = env, pe = pitchEnv;
+        const float ec = envCoef, pc = pitchCoef, g = amp;
+        int age = sampAge;
+
+        switch (type) {
+            case TR_BD: {
+                float p1 = phase1;
+                const float dE = dtEnd, dS = dtSpan;
+                const bool m909 = is909;
+                const float ex = extra;
+                const float satG = (ex > 0.30f) ? (1.0f + (ex - 0.30f) * 0.85f) : 1.0f;
+                for (int j = 0; j < count; ++j) {
+                    p1 += dE + dS * pe; if (p1 >= 1.0f) p1 -= 1.0f;
+                    float out = fastSin01Wrapped(p1) * e * 0.95f;
+                    if (m909) {
+                        if (age < 794 && ex > 0.01f) {
+                            float lp, bp, hp;
+                            filt.processFast(s_noise.white(), lp, bp, hp);
+                            out += bp * pe * (ex * 0.72f);
+                        }
+                        if (ex > 0.30f) out = fastTanh(out * satG);
+                    }
+                    accum[j] += out * g;
+                    e *= ec; pe *= pc; ++age;
+                }
+                phase1 = p1;
+                break;
             }
-        } else if (type == TR_SD) {
-            phase1 += dt1; if (phase1 >= 1.0f) phase1 -= 1.0f;
-            float body = fastSin01(phase1) * 0.60f;
-            if (!is909) {
-                phase2 += dt2; if (phase2 >= 1.0f) phase2 -= 1.0f;
-                body += fastSin01(phase2) * 0.34f;
+            case TR_SD: {
+                float p1 = phase1, p2 = phase2;
+                const float d1 = dt1, d2 = dt2;
+                const float b2g = is909 ? 0.44f : 0.34f;
+                const float snapG = is909 ? (decay * 1.15f) : (0.35f + decay * 0.60f);
+                for (int j = 0; j < count; ++j) {
+                    p1 += d1; if (p1 >= 1.0f) p1 -= 1.0f;
+                    p2 += d2; if (p2 >= 1.0f) p2 -= 1.0f;
+                    float body = fastSin01Wrapped(p1) * 0.60f + fastSin01Wrapped(p2) * b2g;
+                    float lp, bp, hp;
+                    filt.processFast(s_noise.white(), lp, bp, hp);
+                    accum[j] += (body * pe + hp * e * snapG) * g;
+                    e *= ec; pe *= pc; ++age;
+                }
+                phase1 = p1; phase2 = p2;
+                break;
             }
-            float lp, bp, hp;
-            filt.processFast(s_noise.white(), lp, bp, hp);
-            out = body * curPitch + hp * curEnv * (0.35f + decay * 0.60f);
-        } else if (type == TR_LT || type == TR_MT || type == TR_HT) {
-            float f = alt ? (fStart * (0.86f + 0.34f * curPitch)) : (fStart * (0.65f + 0.65f * curPitch));
-            phase1 += f * INV_SR; if (phase1 >= 1.0f) phase1 -= 1.0f;
-            out = fastSin01(phase1) * curEnv * (alt ? 0.85f : 0.78f);
-        } else if (type == TR_RS) {
-            phase1 += dt1; if (phase1 >= 1.0f) phase1 -= 1.0f;
-            if (alt) {
-                // Claves 808
-                out = fastSin01(phase1) * curEnv * 0.92f;
-            } else {
-                // Rim Shot calibré RS.WAV : 474 Hz dominant + 1723 Hz (-6 dB) -> saturation douce
-                phase2 += dt2; if (phase2 >= 1.0f) phase2 -= 1.0f;
-                float raw = fastTanh((fastSin01(phase1) + fastSin01(phase2) * 0.50f) * 1.6f);
-                float lp, bp, hp;
-                filt.processFast(raw, lp, bp, hp);
-                out = lp * curEnv * 1.35f;
+            case TR_LT: case TR_MT: case TR_HT: {
+                float p1 = phase1;
+                const float dE = dtEnd, dS = dtSpan;
+                const float tg = (alt ? 0.85f : 0.78f) * g;
+                for (int j = 0; j < count; ++j) {
+                    p1 += dE + dS * pe; if (p1 >= 1.0f) p1 -= 1.0f;
+                    accum[j] += fastSin01Wrapped(p1) * e * tg;
+                    e *= ec; pe *= pc; ++age;
+                }
+                phase1 = p1;
+                break;
             }
-        } else if (type == TR_CP) {
-            float lp, bp, hp;
-            filt.processFast(s_noise.white(), lp, bp, hp);
-            if (alt) {
-                // Maracas 808 : petite rampe d'attaque 6 ms (260 samples) puis décroissance nette, gain compensé pour HPF 7.8 kHz
-                float atk = (sampAge < 260) ? (sampAge * (1.0f / 260.0f)) : 1.0f;
-                out = hp * curEnv * atk * 1.95f;
-            } else {
-                float burst = (sampAge < 1400) ? (((sampAge & 511) < 180) ? 1.0f : 0.25f) : curEnv;
-                out = bp * burst * 1.65f;
+            case TR_RS: {
+                float p1 = phase1, p2 = phase2;
+                const float d1 = dt1, d2 = dt2;
+                if (alt) {
+                    const float tg = 0.92f * g;
+                    for (int j = 0; j < count; ++j) {
+                        p1 += d1; if (p1 >= 1.0f) p1 -= 1.0f;
+                        accum[j] += fastSin01Wrapped(p1) * e * tg;
+                        e *= ec; ++age;
+                    }
+                } else {
+                    const float tg = 1.35f * g;
+                    for (int j = 0; j < count; ++j) {
+                        p1 += d1; if (p1 >= 1.0f) p1 -= 1.0f;
+                        p2 += d2; if (p2 >= 1.0f) p2 -= 1.0f;
+                        float raw = fastTanh((fastSin01Wrapped(p1) + fastSin01Wrapped(p2) * 0.50f) * 1.6f);
+                        float lp, bp, hp;
+                        filt.processFast(raw, lp, bp, hp);
+                        accum[j] += lp * e * tg;
+                        e *= ec; ++age;
+                    }
+                }
+                phase1 = p1; phase2 = p2;
+                break;
             }
-        } else if (type == TR_CB) {
-            phase1 += dt1; if (phase1 >= 1.0f) phase1 -= 1.0f;
-            phase2 += dt2; if (phase2 >= 1.0f) phase2 -= 1.0f;
-            if (is909) {
-                // Ride 909 métallique
-                phase3 += dt3; if (phase3 >= 1.0f) phase3 -= 1.0f;
-                float metal = ((phase1 < 0.5f) ? 0.33f : -0.33f)
-                            + ((phase2 < 0.5f) ? 0.33f : -0.33f)
-                            + ((phase3 < 0.5f) ? 0.33f : -0.33f);
-                float lp, bp, hp;
-                filt.processFast(metal * 0.60f + s_noise.white() * 0.40f, lp, bp, hp);
-                out = (hp * 0.70f + bp * 0.45f) * curEnv * 0.92f;
-            } else {
-                float sq = ((phase1 < 0.5f) ? 0.5f : -0.5f) + ((phase2 < 0.5f) ? 0.5f : -0.5f);
-                float lp, bp, hp;
-                filt.processFast(sq, lp, bp, hp);
-                out = bp * curEnv * 0.85f;
+            case TR_CP: {
+                if (alt) {
+                    const float tg = 1.95f * g;
+                    for (int j = 0; j < count; ++j) {
+                        float lp, bp, hp;
+                        filt.processFast(s_noise.white(), lp, bp, hp);
+                        float atk = (age < 260) ? (age * (1.0f / 260.0f)) : 1.0f;
+                        accum[j] += hp * e * atk * tg;
+                        e *= ec; ++age;
+                    }
+                } else {
+                    const float tg = 1.65f * g;
+                    for (int j = 0; j < count; ++j) {
+                        float lp, bp, hp;
+                        filt.processFast(s_noise.white(), lp, bp, hp);
+                        float burst = (age < 1400) ? (((age & 511) < 180) ? 1.0f : 0.25f) : e;
+                        accum[j] += bp * burst * tg;
+                        e *= ec; ++age;
+                    }
+                }
+                break;
             }
-        } else {
-            phase1 += dt1; if (phase1 >= 1.0f) phase1 -= 1.0f;
-            phase2 += dt2; if (phase2 >= 1.0f) phase2 -= 1.0f;
-            phase3 += dt3; if (phase3 >= 1.0f) phase3 -= 1.0f;
-            float metal = ((phase1 < 0.5f) ? 0.33f : -0.33f)
-                        + ((phase2 < 0.5f) ? 0.33f : -0.33f)
-                        + ((phase3 < 0.5f) ? 0.33f : -0.33f);
-            float lp, bp, hp;
-            filt.processFast(metal * 0.55f + s_noise.white() * 0.45f, lp, bp, hp);
-            out = hp * curEnv * ((type == TR_CY) ? 0.72f : 0.92f);
+            case TR_CB: {
+                float p1 = phase1, p2 = phase2, p3 = phase3;
+                const float d1 = dt1, d2 = dt2, d3 = dt3;
+                if (is909) {
+                    const float tg = 0.92f * g;
+                    for (int j = 0; j < count; ++j) {
+                        p1 += d1; if (p1 >= 1.0f) p1 -= 1.0f;
+                        p2 += d2; if (p2 >= 1.0f) p2 -= 1.0f;
+                        p3 += d3; if (p3 >= 1.0f) p3 -= 1.0f;
+                        float metal = ((p1 < 0.5f) ? 0.33f : -0.33f) + ((p2 < 0.5f) ? 0.33f : -0.33f) + ((p3 < 0.5f) ? 0.33f : -0.33f);
+                        float lp, bp, hp;
+                        filt.processFast(metal * 0.60f + s_noise.white() * 0.40f, lp, bp, hp);
+                        accum[j] += (hp * 0.70f + bp * 0.45f) * e * tg;
+                        e *= ec; ++age;
+                    }
+                } else {
+                    const float tg = 0.85f * g;
+                    for (int j = 0; j < count; ++j) {
+                        p1 += d1; if (p1 >= 1.0f) p1 -= 1.0f;
+                        p2 += d2; if (p2 >= 1.0f) p2 -= 1.0f;
+                        float sq = ((p1 < 0.5f) ? 0.5f : -0.5f) + ((p2 < 0.5f) ? 0.5f : -0.5f);
+                        float lp, bp, hp;
+                        filt.processFast(sq, lp, bp, hp);
+                        accum[j] += bp * e * tg;
+                        e *= ec; ++age;
+                    }
+                }
+                phase1 = p1; phase2 = p2; phase3 = p3;
+                break;
+            }
+            default: { // TR_CY, TR_OH, TR_CH
+                float p1 = phase1, p2 = phase2, p3 = phase3;
+                const float d1 = dt1, d2 = dt2, d3 = dt3;
+                const float tg = ((type == TR_CY) ? 0.72f : 0.92f) * g;
+                for (int j = 0; j < count; ++j) {
+                    p1 += d1; if (p1 >= 1.0f) p1 -= 1.0f;
+                    p2 += d2; if (p2 >= 1.0f) p2 -= 1.0f;
+                    p3 += d3; if (p3 >= 1.0f) p3 -= 1.0f;
+                    float metal = ((p1 < 0.5f) ? 0.33f : -0.33f) + ((p2 < 0.5f) ? 0.33f : -0.33f) + ((p3 < 0.5f) ? 0.33f : -0.33f);
+                    float lp, bp, hp;
+                    filt.processFast(metal * 0.55f + s_noise.white() * 0.45f, lp, bp, hp);
+                    accum[j] += hp * e * tg;
+                    e *= ec; ++age;
+                }
+                phase1 = p1; phase2 = p2; phase3 = p3;
+                break;
+            }
         }
-        return out * amp;
+        sampLeft -= count;
+        sampAge   = age;
+        env       = e;
+        pitchEnv  = pe;
+        if (sampLeft <= 0 || env < 0.0005f) active = false;
     }
 };
 static DrumVoice s_drums[TR_NUM_TRACKS];
@@ -1119,8 +1460,9 @@ static DrumVoice s_drums[TR_NUM_TRACKS];
 static uint32_t s_heldMask = 0;
 static int8_t   s_lastKey  = 3;
 static bool     s_arpActive = false;
-static uint8_t  s_arpRoot = 3, s_arpPos = 0, s_arpSubCounter = 0;
+static uint8_t  s_arpRoot = 3, s_arpPos = 0, s_arpSubLeft = 0;
 static int      s_arpGateSamples = 0, s_stepSampleCounter = 0;
+static int      s_arpSubRemain = 0, s_arpSubInterval = 0;
 static uint8_t  s_seqStep = 0;
 static uint32_t s_rngState = 0xCAFEBABEu;
 
@@ -1215,22 +1557,151 @@ static void releaseActiveSynthAll(const StudioParams& p) {
     s_stylo.noteOff(); s_moog.noteOff(); s_juno.allOff(); s_odyssey.noteOff(p.odyssey); s_proone.noteOff(p.proone);
 }
 
+static int8_t   s_arpSeqCache[48];
+static int      s_arpSeqLen = 1;
+static uint32_t s_arpSeqKey = 0xFFFFFFFFu;
+static int8_t   s_lastArpKey = -1;
+
 static void fireArpStep(const StudioParams& p, int gateSamples) {
     if (!p.arpMod.on || !s_arpActive) return;
-    int8_t seq[48];
-    int len = buildArpSequence(p.arpMod, seq, 48);
+    uint32_t key = (static_cast<uint32_t>(p.arpMod.chord) << 24)
+                 | (static_cast<uint32_t>(p.arpMod.inv) << 16)
+                 | (static_cast<uint32_t>(p.arpMod.octs) << 8)
+                 | static_cast<uint32_t>(p.arpMod.dir);
+    if (key != s_arpSeqKey) {
+        s_arpSeqKey = key;
+        s_arpSeqLen = buildArpSequence(p.arpMod, s_arpSeqCache, 48);
+    }
     int8_t off = 0;
     if (p.arpMod.dir == 4) {
         s_rngState ^= s_rngState << 13; s_rngState ^= s_rngState >> 17; s_rngState ^= s_rngState << 5;
-        off = seq[s_rngState % static_cast<uint32_t>(len)];
+        off = s_arpSeqCache[s_rngState % static_cast<uint32_t>(s_arpSeqLen)];
     } else {
-        off = seq[s_arpPos % len];
-        s_arpPos = static_cast<uint8_t>((s_arpPos + 1) % len);
+        off = s_arpSeqCache[s_arpPos % s_arpSeqLen];
+        s_arpPos = static_cast<uint8_t>((s_arpPos + 1) % s_arpSeqLen);
     }
     bool isLegato = (p.arpMod.gate >= 100);
-    if (!isLegato) releaseActiveSynthAll(p);
-    triggerActiveSynthNote(static_cast<int>(s_arpRoot) + off, isLegato, p);
+    int nextKey = static_cast<int>(s_arpRoot) + off;
+    if (!isLegato) {
+        releaseActiveSynthAll(p);
+    } else if (p.engine == ENGINE_JUNO && p.juno.keyMode != JUNO_UNISON && s_lastArpKey >= 0 && s_lastArpKey != nextKey) {
+        s_juno.noteOff(static_cast<uint8_t>(s_lastArpKey));
+    }
+    triggerActiveSynthNote(nextKey, isLegato, p);
+    s_lastArpKey = static_cast<int8_t>(nextKey);
     s_arpGateSamples = isLegato ? -1 : gateSamples;
+}
+
+static void processAudioEvents(const StudioParams& p) {
+    uint32_t rd = s_evRd.load(std::memory_order_relaxed);
+    uint32_t wr = s_evWr.load(std::memory_order_acquire);
+    while (rd != wr) {
+        AudioEvent ev = s_evQueue[rd & EV_QUEUE_MASK];
+        ++rd;
+        switch (ev.type) {
+            case EV_NOTE_ON: {
+                uint8_t keyIdx = ev.a;
+                if (keyIdx > 19) break;
+                bool wasHeld = (s_heldMask != 0);
+                s_heldMask |= (1u << keyIdx);
+                s_lastKey = static_cast<int8_t>(keyIdx);
+                if (p.arpMod.on) {
+                    s_arpRoot = keyIdx;
+                    if (!s_arpActive) {
+                        bool clockWasRunning = (p.tr.play || p.tb.play);
+                        s_arpActive = true;
+                        s_arpPos = 0;
+                        if (!clockWasRunning) s_stepSampleCounter = 0;
+                    }
+                } else {
+                    triggerActiveSynthNote(keyIdx, wasHeld, p);
+                }
+                break;
+            }
+            case EV_NOTE_OFF: {
+                uint8_t keyIdx = ev.a;
+                if (keyIdx > 19) break;
+                s_heldMask &= ~(1u << keyIdx);
+                if (p.arpMod.on) {
+                    if (s_heldMask == 0 && !p.arpMod.hold) {
+                        s_arpActive = false; s_arpGateSamples = 0; s_arpSubLeft = 0; s_lastArpKey = -1;
+                        releaseActiveSynthAll(p);
+                    }
+                } else if (p.engine == ENGINE_JUNO && p.juno.keyMode != JUNO_UNISON) {
+                    s_juno.noteOff(keyIdx);
+                } else {
+                    if (s_heldMask != 0) {
+                        bool isOdyDuo = (p.engine == ENGINE_ODYSSEY && p.odyssey.duo);
+                        if (keyIdx == static_cast<uint8_t>(s_lastKey) || isOdyDuo) {
+                            int fallback = 0;
+                            for (int i = 19; i >= 0; --i) if (s_heldMask & (1u << i)) { fallback = i; break; }
+                            s_lastKey = static_cast<int8_t>(fallback);
+                            triggerActiveSynthNote(fallback, true, p);
+                        }
+                    } else {
+                        releaseActiveSynthAll(p);
+                    }
+                }
+                break;
+            }
+            case EV_RELEASE_ALL:
+                s_heldMask = 0;
+                if (!(p.arpMod.on && p.arpMod.hold)) {
+                    s_arpActive = false; s_arpGateSamples = 0; s_arpSubLeft = 0; s_lastArpKey = -1;
+                    releaseActiveSynthAll(p);
+                }
+                break;
+            case EV_SYNTH_ALL_OFF:
+                s_heldMask = 0; s_arpActive = false; s_arpGateSamples = 0; s_arpSubLeft = 0; s_lastArpKey = -1;
+                releaseActiveSynthAll(p);
+                break;
+            case EV_ALL_NOTES_OFF:
+                s_heldMask = 0; s_arpActive = false; s_arpGateSamples = 0; s_arpSubLeft = 0; s_lastArpKey = -1;
+                releaseActiveSynthAll(p);
+                s_tb.silence();
+                break;
+            case EV_SET_ARP_HOLD: {
+                bool hold = (ev.a != 0);
+                if (hold && p.arpMod.on && !s_arpActive) {
+                    bool clockWasRunning = (p.tr.play || p.tb.play);
+                    s_arpActive = true; s_arpPos = 0; s_arpSubLeft = 0;
+                    if (!clockWasRunning) s_stepSampleCounter = 0;
+                } else if (!hold && s_heldMask == 0 && s_arpActive) {
+                    s_arpActive = false; s_arpGateSamples = 0; s_arpSubLeft = 0; s_lastArpKey = -1;
+                    releaseActiveSynthAll(p);
+                }
+                break;
+            }
+            case EV_SET_TR_PLAY: {
+                bool play = (ev.a != 0);
+                if (play && !p.tb.play && !(p.arpMod.on && s_arpActive)) {
+                    s_seqStep = 0; s_stepSampleCounter = 0;
+                }
+                break;
+            }
+            case EV_SET_TB_PLAY: {
+                bool play = (ev.a != 0);
+                if (!play) s_tb.silence();
+                else if (!p.tr.play && !(p.arpMod.on && s_arpActive)) {
+                    s_seqStep = 0; s_stepSampleCounter = 0;
+                }
+                break;
+            }
+            case EV_TRIG_DRUM: {
+                if (ev.a < TR_NUM_TRACKS) {
+                    TrInstrument inst = static_cast<TrInstrument>(ev.a);
+                    if (inst == TR_CH) s_drums[TR_OH].choke();
+                    s_drums[inst].trig(inst, p.tr.tracks[inst], p.tr.is909, p.tr.accent, ev.b != 0);
+                    if (inst == TR_BD && p.mixer.scDepth > 0) {
+                        if (p.mixer.scSynth) s_scSynth.trigger();
+                        if (p.mixer.scTb)    s_scTb.trigger();
+                    }
+                }
+                break;
+            }
+        }
+    }
+    s_evRd.store(rd, std::memory_order_release);
 }
 
 static void taskEntry(void* arg) {
@@ -1238,24 +1709,110 @@ static void taskEntry(void* arg) {
     vTaskDelete(nullptr);
 }
 
+// Anneau lock-free SPSC aligné 8 octets (Core 1 produit les paquets STYA complets, Core 0 envoie direct sans memcpy)
+constexpr int USB_RING_SLOTS  = 128; // ~740 ms de tampon en PSRAM
+constexpr int USB_BLOCK_BYTES = BLOCK_FRAMES * 2 * sizeof(int16_t); // 1024 octets (~5.8 ms)
+constexpr int USB_SLOT_BYTES  = 8 + USB_BLOCK_BYTES;                // 1032 octets (aligné 8 octets)
+static uint8_t*              s_usbRing  = nullptr;
+static std::atomic<uint32_t> s_usbWr{0};
+static std::atomic<uint32_t> s_usbRd{0};
+static int                   s_usbTxOff = 0;
+static uint16_t              s_usbSeq   = 0;
+static bool                  s_usbWasOn = false;
+static bool                  s_clockWasActive = false;
+
+// Mixage + Drive + Reverb + Master Bus Comp en IRAM (0 cache miss Flash dans la boucle 44.1 kHz !)
+IRAM_ATTR __attribute__((noinline))
+static float mixAndMasterSubBlock(
+    const float* synLBuf, const float* synRBuf, const float* tbBuf, const float* trBuf,
+    int subN, float gTr,
+    float synToClean, float synToDrv, float synToRev,
+    float tbToClean,  float tbToDrv,  float tbToRev,
+    float trToClean,  float trToDrv,  float trToRev,
+    const DriveBlockCoefs& drvC, float cCab, float gRev, float outScale,
+    int16_t* outPtr)
+{
+    float subPeak = 0.0f;
+    const bool drvOn = drvC.active;
+    const bool revOn = (gRev > 0.001f && s_reverb.bufL && s_reverb.bufR);
+    if (!revOn && gRev <= 0.001f && s_reverb.tailSamples > 0 && s_reverb.bufL && s_reverb.bufR) {
+        float zL, zR;
+        s_reverb.process(0.0f, 0.0f, 0.0f, zL, zR);
+    }
+    const float compG = s_comp.curGain;
+
+    for (int j = 0; j < subN; ++j) {
+        float synL  = synLBuf[j];
+        float synR  = synRBuf[j];
+        float tbSig = tbBuf[j];
+        float trSig = trBuf[j] * gTr;
+
+        float cleanL = synL * synToClean + tbSig * tbToClean + trSig * trToClean;
+        float cleanR = synR * synToClean + tbSig * tbToClean + trSig * trToClean;
+        float drvIn  = (synL + synR) * synToDrv + tbSig * tbToDrv + trSig * trToDrv;
+
+        float drvOut = 0.0f;
+        if (drvOn && (absf(drvIn) > 1e-6f || absf(s_driveCab.z) > 1e-6f)) {
+            drvOut = s_driveCab.lpCoef(s_driveDc.hpCoef(processDriveFast(drvIn, drvC), C_DC_22), cCab);
+        }
+
+        float rOutL = 0.0f, rOutR = 0.0f;
+        if (revOn) {
+            float revL = synL * synToRev + tbSig * tbToRev + trSig * trToRev;
+            float revR = synR * synToRev + tbSig * tbToRev + trSig * trToRev;
+            s_reverb.process(revL, revR, gRev, rOutL, rOutR);
+        }
+
+        float mL = cleanL + drvOut + rOutL;
+        float mR = cleanR + drvOut + rOutR;
+        float pk = maxf(absf(mL), absf(mR));
+        if (pk > subPeak) subPeak = pk;
+
+        mL = fastTanh(mL * compG);
+        mR = fastTanh(mR * compG);
+        outPtr[j * 2]     = static_cast<int16_t>(mL * outScale);
+        outPtr[j * 2 + 1] = static_cast<int16_t>(mR * outScale);
+    }
+    return subPeak;
+}
+
 } // namespace
 
 bool AudioEngine::begin() {
-    if (running_) return true;
+    if (running_.load(std::memory_order_acquire)) return true;
 
-    C_DC_22    = onePoleCoef(22.0f);
-    C_FB_HP    = onePoleCoef(35.0f);
-    C_NS_MOD   = onePoleCoef(140.0f);
-    C_FB_LP    = onePoleCoef(1400.0f);
-    C_WARM_LP  = onePoleCoef(2800.0f);
-    C_CAB_FUZZ = onePoleCoef(3400.0f);
-    C_CAB_NORM = onePoleCoef(5200.0f);
+    C_DC_22     = onePoleCoef(22.0f);
+    C_FB_HP     = onePoleCoef(35.0f);
+    C_NS_MOD    = onePoleCoef(140.0f);
+    C_FB_LP     = onePoleCoef(1400.0f);
+    C_WARM_LP   = onePoleCoef(2800.0f);
+    C_CAB_FUZZ  = onePoleCoef(3400.0f);
+    C_CAB_NORM  = onePoleCoef(5200.0f);
+    C_STYLO_ATK = fastInv(4.0f * (0.001f * CTRL_RATE));
+    C_STYLO_DEC = decayCoefMsCR(30.0f, 3.5f);
+    C_STYLO_REL = decayCoefMsCR(18.0f, 4.5f);
     s_stylo.init();
+    commitParams();
 
-    // Tampons réverbe 44.1 kHz (~61 KB) en RAM interne rapide (0 latence cache QSPI !)
-    float* revL = static_cast<float*>(malloc(sizeof(float) * StereoReverb::LEN_L));
-    float* revR = static_cast<float*>(malloc(sizeof(float) * StereoReverb::LEN_R));
-    if (revL && revR) s_reverb.init(revL, revR);
+    // Tampons réverbe 44.1 kHz (~61 KB) en RAM interne rapide (MALLOC_CAP_INTERNAL, 0 cache miss QSPI !)
+    if (!s_reverb.bufL) {
+        float* revL = static_cast<float*>(heap_caps_malloc(sizeof(float) * StereoReverb::LEN_L, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+        float* revR = static_cast<float*>(heap_caps_malloc(sizeof(float) * StereoReverb::LEN_R, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+        if (!revL) revL = static_cast<float*>(malloc(sizeof(float) * StereoReverb::LEN_L));
+        if (!revR) revR = static_cast<float*>(malloc(sizeof(float) * StereoReverb::LEN_R));
+        if (revL && revR) {
+            s_reverb.init(revL, revR);
+        } else {
+            if (revL) free(revL);
+            if (revR) free(revR);
+        }
+    }
+
+    // Anneau SPSC pour streaming audio I2S -> USB-CDC (128 blocs ≈ 740 ms, PSRAM si dispo)
+    if (!s_usbRing) {
+        s_usbRing = static_cast<uint8_t*>(ps_malloc(USB_RING_SLOTS * USB_SLOT_BYTES));
+        if (!s_usbRing) s_usbRing = static_cast<uint8_t*>(malloc(USB_RING_SLOTS * USB_SLOT_BYTES));
+    }
 
     i2s_chan_config_t chanCfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
     chanCfg.dma_desc_num  = 4;
@@ -1280,16 +1837,19 @@ bool AudioEngine::begin() {
         if (err == ESP_OK) err = i2s_channel_enable(s_txChan);
     }
 
-    i2sReady_ = (err == ESP_OK);
-    if (!i2sReady_) {
+    bool ready = (err == ESP_OK);
+    i2sReady_.store(ready, std::memory_order_release);
+    if (!ready) {
         Serial.printf("[AUDIO] Erreur init I2S (%d) — moteur désactivé.\n", static_cast<int>(err));
         return false;
     }
 
-    running_ = true;
+    taskExited_.store(false, std::memory_order_release);
+    running_.store(true, std::memory_order_release);
     BaseType_t ok = xTaskCreatePinnedToCore(taskEntry, "stylo_dsp", 8192, this, 2, &s_audioTask, 1);
     if (ok != pdPASS) {
-        running_ = false;
+        running_.store(false, std::memory_order_release);
+        taskExited_.store(true, std::memory_order_release);
         Serial.println("[AUDIO] Échec création tâche DSP Core 1.");
         return false;
     }
@@ -1300,101 +1860,89 @@ bool AudioEngine::begin() {
 }
 
 void AudioEngine::stop() {
-    running_ = false;
+    running_.store(false, std::memory_order_release);
+    for (int i = 0; i < 40 && !taskExited_.load(std::memory_order_acquire); ++i) {
+        vTaskDelay(pdMS_TO_TICKS(5));
+    }
     if (s_txChan) {
         i2s_channel_disable(s_txChan);
         i2s_del_channel(s_txChan);
         s_txChan = nullptr;
     }
-    i2sReady_ = false;
+    i2sReady_.store(false, std::memory_order_release);
+}
+
+void AudioEngine::commitParams() {
+    taskENTER_CRITICAL(&s_mux);
+    s_sharedParams = params;
+    taskEXIT_CRITICAL(&s_mux);
 }
 
 void AudioEngine::noteOn(uint8_t keyIdx) {
     if (keyIdx > 19) return;
-    taskENTER_CRITICAL(&s_mux);
-    bool wasHeld = (s_heldMask != 0);
-    s_heldMask |= (1u << keyIdx);
-    s_lastKey = static_cast<int8_t>(keyIdx);
-
     if (params.tb.transposeOn) {
         params.tb.transposeSt = static_cast<int8_t>(static_cast<int>(keyIdx) - 3);
+        commitParams();
     }
-    if (params.arpMod.on) {
-        s_arpRoot = keyIdx;
-        if (!s_arpActive) { s_arpActive = true; s_arpPos = 0; s_stepSampleCounter = 0; }
-    } else {
-        triggerActiveSynthNote(keyIdx, wasHeld, params);
-    }
-    taskEXIT_CRITICAL(&s_mux);
+    pushAudioEvent(EV_NOTE_ON, keyIdx);
 }
 
 void AudioEngine::noteOff(uint8_t keyIdx) {
     if (keyIdx > 19) return;
-    taskENTER_CRITICAL(&s_mux);
-    s_heldMask &= ~(1u << keyIdx);
+    pushAudioEvent(EV_NOTE_OFF, keyIdx);
+}
 
-    if (params.arpMod.on) {
-        if (s_heldMask == 0 && !params.arpMod.hold) {
-            s_arpActive = false; s_arpGateSamples = 0;
-            releaseActiveSynthAll(params);
-        }
-    } else if (params.engine == ENGINE_JUNO && params.juno.keyMode != JUNO_UNISON) {
-        s_juno.noteOff(keyIdx);
-    } else {
-        if (s_heldMask != 0) {
-            int fallback = 0;
-            for (int i = 19; i >= 0; --i) if (s_heldMask & (1u << i)) { fallback = i; break; }
-            triggerActiveSynthNote(fallback, true, params);
-        } else {
-            releaseActiveSynthAll(params);
-        }
-    }
-    taskEXIT_CRITICAL(&s_mux);
+void AudioEngine::releaseAllKeys() {
+    pushAudioEvent(EV_RELEASE_ALL);
+}
+
+void AudioEngine::synthAllNotesOff() {
+    pushAudioEvent(EV_SYNTH_ALL_OFF);
 }
 
 void AudioEngine::allNotesOff() {
-    taskENTER_CRITICAL(&s_mux);
-    s_heldMask = 0; s_arpActive = false; s_arpGateSamples = 0;
-    releaseActiveSynthAll(params);
-    s_tb.silence();
-    taskEXIT_CRITICAL(&s_mux);
+    pushAudioEvent(EV_ALL_NOTES_OFF);
+}
+
+void AudioEngine::setArpHold(bool hold) {
+    params.arpMod.hold = hold;
+    commitParams();
+    pushAudioEvent(EV_SET_ARP_HOLD, hold ? 1 : 0);
 }
 
 void AudioEngine::setTrPlay(bool play) {
-    taskENTER_CRITICAL(&s_mux);
     params.tr.play = play;
-    if (play && !params.tb.play) { s_seqStep = 0; s_stepSampleCounter = 0; }
-    taskEXIT_CRITICAL(&s_mux);
+    commitParams();
+    pushAudioEvent(EV_SET_TR_PLAY, play ? 1 : 0);
 }
 
 void AudioEngine::setTbPlay(bool play) {
-    taskENTER_CRITICAL(&s_mux);
     params.tb.play = play;
-    if (!play) s_tb.silence();
-    else if (!params.tr.play) { s_seqStep = 0; s_stepSampleCounter = 0; }
-    taskEXIT_CRITICAL(&s_mux);
+    commitParams();
+    pushAudioEvent(EV_SET_TB_PLAY, play ? 1 : 0);
 }
 
 void AudioEngine::triggerDrum(TrInstrument inst, bool accent) {
     if (inst >= TR_NUM_TRACKS) return;
-    taskENTER_CRITICAL(&s_mux);
-    if (inst == TR_CH) s_drums[TR_OH].choke();
-    s_drums[inst].trig(inst, params.tr.tracks[inst], params.tr.is909, params.tr.accent, accent);
-    if (inst == TR_BD && params.mixer.scDepth > 0) {
-        if (params.mixer.scSynth) s_scSynth.trigger();
-        if (params.mixer.scTb)    s_scTb.trigger();
-    }
-    taskEXIT_CRITICAL(&s_mux);
+    pushAudioEvent(EV_TRIG_DRUM, static_cast<uint8_t>(inst), accent ? 1 : 0);
 }
 
 __attribute__((noinline))
 void AudioEngine::renderBlock(int16_t* outInterleaved, int numFrames) {
     StudioParams p;
     taskENTER_CRITICAL(&s_mux);
-    p = params;
+    p = s_sharedParams;
     taskEXIT_CRITICAL(&s_mux);
 
+    // Core 1 est le seul à muter les états DSP (0 data race avec Core 0 !)
+    processAudioEvents(p);
+
     const bool clockActive = (p.tr.play || p.tb.play || (p.arpMod.on && s_arpActive));
+    if (clockActive && !s_clockWasActive) {
+        s_seqStep = 0;
+        s_stepSampleCounter = 0;
+    }
+    s_clockWasActive = clockActive;
 
     // Chemin ultra-rapide au repos complet : ~1 % CPU quand aucun instrument ni queue FX ne joue !
     if (!clockActive) {
@@ -1402,32 +1950,34 @@ void AudioEngine::renderBlock(int16_t* outInterleaved, int numFrames) {
         for (int ti = 0; ti < TR_NUM_TRACKS; ++ti) if (s_drums[ti].active) { anyDrum = true; break; }
         bool anySynth = (p.engine == ENGINE_STYLO   && s_stylo.isActive()) ||
                         (p.engine == ENGINE_MOOG    && s_moog.isActive()) ||
-                        (p.engine == ENGINE_JUNO    && s_juno.isAnyActive()) ||
+                        (p.engine == ENGINE_JUNO    && (s_juno.isAnyActive() || s_junoChorus.drainSamples > 0)) ||
                         (p.engine == ENGINE_ODYSSEY && s_odyssey.isActive(p.odyssey)) ||
                         (p.engine == ENGINE_PROONE  && s_proone.isActive(p.proone));
         if (!anyDrum && !anySynth && !s_tb.isActive() && s_reverb.isIdle() && absf(s_driveCab.z) < 1e-5f) {
             memset(outInterleaved, 0, sizeof(int16_t) * numFrames * 2);
-            compGrDb_ = 0.0f;
+            compGrDb_.store(0.0f, std::memory_order_relaxed);
             return;
         }
     }
 
     s_comp.prepareBlock(p.mixer);
-    const float scRelCR     = decayCoefMsCR(p.mixer.scRelMs, 3.2f);
-    const float tbFNormCR   = decayCoefMsCR(static_cast<float>(p.tb.decay), 3.6f);
-    const float tbFAccCR    = decayCoefMsCR(static_cast<float>(p.tb.decay) * 0.65f, 3.6f);
-    const float styloAtkCR  = fastInv(4.0f * (0.001f * CTRL_RATE));
-    const float styloDecCR  = decayCoefMsCR(30.0f, 3.5f);
-    const float styloRelCR  = decayCoefMsCR(18.0f, 4.5f);
+    const float scRelCR   = (p.mixer.scDepth > 0) ? decayCoefMsCR(p.mixer.scRelMs, 3.2f) : 0.99f;
+    const bool  tbNeed    = (s_tb.isActive() || p.tb.play);
+    const float tbFNormCR = tbNeed ? decayCoefMsCR(static_cast<float>(p.tb.decay), 3.6f) : 0.99f;
+    const float tbFAccCR  = tbNeed ? decayCoefMsCR(static_cast<float>(p.tb.decay) * 0.65f, 3.6f) : 0.99f;
 
-    MoogBlockCoefs   moogC;
-    JunoBlockCoefs   junoC;
-    ArpBlockCoefs    arpC;
-    ProOneBlockCoefs proC;
-    if (p.engine == ENGINE_MOOG)         s_moog.prepareBlock(p, moogC);
-    else if (p.engine == ENGINE_JUNO)    s_juno.prepareBlock(p, junoC);
-    else if (p.engine == ENGINE_ODYSSEY) s_odyssey.prepareBlock(p, arpC);
-    else if (p.engine == ENGINE_PROONE)  s_proone.prepareBlock(p, proC);
+    union {
+        MoogBlockCoefs   moogC;
+        JunoBlockCoefs   junoC;
+        ArpBlockCoefs    arpC;
+        ProOneBlockCoefs proC;
+    } u;
+    float styloBendMult = 1.0f;
+    if (p.engine == ENGINE_STYLO)        styloBendMult = fastPow2(p.pitchBend * (2.0f / 12.0f));
+    else if (p.engine == ENGINE_MOOG)    s_moog.prepareBlock(p, u.moogC);
+    else if (p.engine == ENGINE_JUNO)    s_juno.prepareBlock(p, u.junoC);
+    else if (p.engine == ENGINE_ODYSSEY) s_odyssey.prepareBlock(p, u.arpC);
+    else if (p.engine == ENGINE_PROONE)  s_proone.prepareBlock(p, u.proC);
 
     const float stepSecBase = 15.0f * fastInv(clampf(p.bpm, 60.0f, 180.0f));
     const int   baseStepSamples = static_cast<int>(stepSecBase * SAMPLE_RATE);
@@ -1437,8 +1987,20 @@ void AudioEngine::renderBlock(int16_t* outInterleaved, int numFrames) {
     const float gTr     = p.mixer.tr.mute    ? 0.0f : audioCurve(p.mixer.tr.vol);
     const float gRev    = audioCurve(p.mixer.reverb) * 0.65f;
     const float gMaster = audioCurve(p.mixer.master);
-    const bool  drvOn   = (p.mixer.driveMode != DRIVE_OFF && p.mixer.drive > 1);
-    const float cCab    = (p.mixer.driveMode == DRIVE_FUZZ) ? C_CAB_FUZZ : C_CAB_NORM;
+    DriveBlockCoefs drvC;
+    drvC.prepare(p.mixer.driveMode, p.mixer.drive);
+    const float cCab = (p.mixer.driveMode == DRIVE_FUZZ) ? C_CAB_FUZZ : C_CAB_NORM;
+
+    // Scalaires de routage précalculés 1× par bloc (zéro branchement dans la boucle chaude 44.1 kHz !)
+    const float synToDrv   = (drvC.active && p.mixer.synth.drive) ? 0.45f : 0.0f;
+    const float synToClean = (drvC.active && p.mixer.synth.drive) ? 0.0f  : 1.0f;
+    const float synToRev   = p.mixer.synth.reverb ? 0.85f : 0.0f;
+    const float tbToDrv    = (drvC.active && p.mixer.tb.drive) ? 0.85f : 0.0f;
+    const float tbToClean  = (drvC.active && p.mixer.tb.drive) ? 0.0f  : 1.0f;
+    const float tbToRev    = p.mixer.tb.reverb ? 0.85f : 0.0f;
+    const float trToDrv    = (drvC.active && p.mixer.tr.drive) ? 0.85f : 0.0f;
+    const float trToClean  = (drvC.active && p.mixer.tr.drive) ? 0.0f  : 1.0f;
+    const float trToRev    = p.mixer.tr.reverb ? 0.85f : 0.0f;
 
     // Découpe en sous-blocs de CTRL_DIV = 8 échantillons (Control Rate 5.5 kHz + Audio Rate 44.1 kHz)
     for (int base = 0; base < numFrames; base += CTRL_DIV) {
@@ -1449,7 +2011,7 @@ void AudioEngine::renderBlock(int16_t* outInterleaved, int numFrames) {
             s_stepSampleCounter -= subN;
             if (s_stepSampleCounter <= 0) {
                 uint8_t stp = s_seqStep;
-                currentStep_ = stp;
+                currentStep_.store(stp, std::memory_order_relaxed);
 
                 float shuf = (p.tr.shuffle * 0.01f) * 0.34f;
                 int thisStepSamples = static_cast<int>(baseStepSamples * ((stp & 1) ? (1.0f - shuf) : (1.0f + shuf)));
@@ -1473,121 +2035,216 @@ void AudioEngine::renderBlock(int16_t* outInterleaved, int numFrames) {
                 if (p.arpMod.on && s_arpActive) {
                     bool hit = false;
                     int divSamples = thisStepSamples;
-                    if (p.arpMod.div == 3 || p.arpMod.div == 4) { hit = true; }
-                    else if (p.arpMod.div == 1) { hit = ((stp & 1) == 0); divSamples = baseStepSamples * 2; }
-                    else if (p.arpMod.div == 0) { hit = ((stp & 3) == 0); divSamples = baseStepSamples * 4; }
-                    else if (p.arpMod.div == 2) { hit = ((stp % 3) == 0); divSamples = (baseStepSamples * 4) / 3; }
+                    if (p.arpMod.div == 3) {
+                        hit = true;
+                    } else if (p.arpMod.div == 4) {
+                        hit = true;
+                        divSamples = thisStepSamples >> 1;
+                    } else if (p.arpMod.div == 1) {
+                        hit = ((stp & 1) == 0);
+                        divSamples = baseStepSamples * 2;
+                    } else if (p.arpMod.div == 0) {
+                        hit = ((stp & 3) == 0);
+                        divSamples = baseStepSamples * 4;
+                    } else if (p.arpMod.div == 2) {
+                        // Vrais triolets 1/8T : 3 notes parfaitement régulières par temps (12 par mesure, 0 pause !)
+                        hit = ((stp & 3) == 0);
+                        divSamples = (baseStepSamples * 4) / 3;
+                    } else if (p.arpMod.div == 5) {
+                        // Croches pointées 3/16 calées sur la mesure (pas 0, 3, 6, 9, 12 -> groove syncopé !)
+                        hit = ((stp % 3) == 0 && stp < 15);
+                        divSamples = baseStepSamples * 3;
+                    } else if (p.arpMod.div == 6) {
+                        // Doubles-croches pointées 3/32 calées sur la mesure (tous les 1.5 pas : 0, 1.5, 3, 4.5, ..., 13.5)
+                        hit = ((stp % 3) == 0 && stp < 15);
+                        divSamples = (baseStepSamples * 3) >> 1;
+                    }
                     if (hit) {
                         fireArpStep(p, (divSamples * p.arpMod.gate) / 100);
-                        s_arpSubCounter = (p.arpMod.div == 4) ? 1 : 0;
+                        if (p.arpMod.div == 4 || p.arpMod.div == 6) {
+                            s_arpSubLeft     = 1;
+                            s_arpSubInterval = divSamples;
+                            s_arpSubRemain   = divSamples;
+                        } else if (p.arpMod.div == 2) {
+                            s_arpSubLeft     = 2;
+                            s_arpSubInterval = divSamples;
+                            s_arpSubRemain   = divSamples;
+                        } else {
+                            s_arpSubLeft = 0;
+                        }
                     }
                 }
                 s_seqStep = static_cast<uint8_t>((stp + 1) & 15);
-            } else if (s_arpSubCounter == 1 && p.arpMod.on && s_arpActive && s_stepSampleCounter <= (baseStepSamples >> 1)) {
-                s_arpSubCounter = 0;
-                fireArpStep(p, ((baseStepSamples >> 1) * p.arpMod.gate) / 100);
+            }
+            // Sous-pas précis à l'échantillon pour 1/32 (2/pas) et vrais triolets 1/8T (3/temps)
+            if (s_arpSubLeft > 0) {
+                s_arpSubRemain -= subN;
+                if (s_arpSubRemain <= 0) {
+                    --s_arpSubLeft;
+                    s_arpSubRemain += s_arpSubInterval;
+                    if (p.arpMod.on && s_arpActive) {
+                        fireArpStep(p, (s_arpSubInterval * p.arpMod.gate) / 100);
+                    } else {
+                        s_arpSubLeft = 0;
+                    }
+                }
             }
         }
         if (s_arpGateSamples > 0) {
             s_arpGateSamples -= subN;
             if (s_arpGateSamples <= 0) {
                 s_arpGateSamples = 0;
-                if (p.arpMod.on) releaseActiveSynthAll(p);
+                if (p.arpMod.on) { releaseActiveSynthAll(p); s_lastArpKey = -1; }
             }
         }
 
         // 2. Mise à jour Control Rate (5.5 kHz) : enveloppes, LFOs, fréquences, filtres, sidechain !
         switch (p.engine) {
-            case ENGINE_STYLO:   s_stylo.updateCR(p, styloAtkCR, styloDecCR, styloRelCR); break;
-            case ENGINE_MOOG:    s_moog.updateCR(p, moogC); break;
-            case ENGINE_JUNO:    s_juno.updateCR(p, junoC); break;
-            case ENGINE_ODYSSEY: s_odyssey.updateCR(p, arpC); break;
-            case ENGINE_PROONE:  s_proone.updateCR(p, proC); break;
+            case ENGINE_STYLO:   s_stylo.updateCR(p, styloBendMult); break;
+            case ENGINE_MOOG:    s_moog.updateCR(p, u.moogC); break;
+            case ENGINE_JUNO:    s_juno.updateCR(p, u.junoC); break;
+            case ENGINE_ODYSSEY: s_odyssey.updateCR(p, u.arpC); break;
+            case ENGINE_PROONE:  s_proone.updateCR(p, u.proC); break;
         }
-        s_tb.updateCR(p.tb, tbFNormCR, tbFAccCR);
+        if (tbNeed) s_tb.updateCR(p.tb, tbFNormCR, tbFAccCR);
         s_scSynth.updateCR(p.mixer.scSynth ? p.mixer.scDepth : 0, scRelCR);
         s_scTb.updateCR(p.mixer.scTb ? p.mixer.scDepth : 0, scRelCR);
 
-        const float gSynEff = gSynth * s_scSynth.curGain;
-        const float gTbEff  = gTb * s_scTb.curGain;
-
-        // 3. Boucle chaude Audio Rate (44.1 kHz, 8 échantillons ultra-rapides !)
-        float subPeak = 0.0f;
-        for (int j = 0; j < subN; ++j) {
-            float synL = 0.0f, synR = 0.0f;
-            switch (p.engine) {
-                case ENGINE_STYLO:   synL = synR = s_stylo.stepAudio(); break;
-                case ENGINE_MOOG:    synL = synR = s_moog.stepAudio(p.moog, moogC); break;
-                case ENGINE_JUNO:    s_juno.stepAudio(p.juno, junoC, synL, synR); break;
-                case ENGINE_ODYSSEY: synL = synR = s_odyssey.stepAudio(p.odyssey, arpC); break;
-                case ENGINE_PROONE:  synL = synR = s_proone.stepAudio(p.proone, proC); break;
-            }
-            if (synL != 0.0f || synR != 0.0f) {
-                synL = fastTanh(synL) * gSynEff;
-                synR = fastTanh(synR) * gSynEff;
-            }
-
-            float tbSig = s_tb.stepAudio(p.tb) * gTbEff;
-
-            float trSig = 0.0f;
-            for (int ti = 0; ti < TR_NUM_TRACKS; ++ti) {
-                if (s_drums[ti].active) trSig += s_drums[ti].stepAudio();
-            }
-            trSig *= gTr;
-
-            float cleanL = 0.0f, cleanR = 0.0f;
-            float drvIn  = 0.0f;
-            float revL   = 0.0f, revR = 0.0f;
-
-            if (drvOn && p.mixer.synth.drive) drvIn += (synL + synR) * 0.45f;
-            else { cleanL += synL; cleanR += synR; }
-            if (p.mixer.synth.reverb) { revL += synL * 0.85f; revR += synR * 0.85f; }
-
-            if (drvOn && p.mixer.tb.drive) drvIn += tbSig * 0.85f;
-            else { cleanL += tbSig; cleanR += tbSig; }
-            if (p.mixer.tb.reverb) { revL += tbSig * 0.85f; revR += tbSig * 0.85f; }
-
-            if (drvOn && p.mixer.tr.drive) drvIn += trSig * 0.85f;
-            else { cleanL += trSig; cleanR += trSig; }
-            if (p.mixer.tr.reverb) { revL += trSig * 0.85f; revR += trSig * 0.85f; }
-
-            float drvOut = 0.0f;
-            if (drvOn && (absf(drvIn) > 1e-6f || absf(s_driveCab.z) > 1e-6f)) {
-                drvOut = s_driveCab.lpCoef(s_driveDc.hpCoef(processDriveSample(drvIn, p.mixer.driveMode, p.mixer.drive), C_DC_22), cCab);
-            }
-
-            float rOutL = 0.0f, rOutR = 0.0f;
-            s_reverb.process(revL, revR, gRev, rOutL, rOutR);
-
-            float mL = cleanL + drvOut + rOutL;
-            float mR = cleanR + drvOut + rOutR;
-            float pk = maxf(absf(mL), absf(mR));
-            if (pk > subPeak) subPeak = pk;
-
-            s_comp.applySample(mL, mR);
-            mL = clampf(mL * gMaster, -1.0f, 1.0f);
-            mR = clampf(mR * gMaster, -1.0f, 1.0f);
-
-            const int idx = (base + j) * 2;
-            outInterleaved[idx]     = static_cast<int16_t>(mL * 32760.0f);
-            outInterleaved[idx + 1] = static_cast<int16_t>(mR * 32760.0f);
+        // Liste compacte des pistes de batterie actives sur ce sous-bloc (évite de scanner 11 pistes à 44.1 kHz)
+        uint8_t actDrums[TR_NUM_TRACKS];
+        int nActDrums = 0;
+        for (int ti = 0; ti < TR_NUM_TRACKS; ++ti) {
+            if (s_drums[ti].active) actDrums[nActDrums++] = static_cast<uint8_t>(ti);
         }
 
-        // Mise à jour enveloppe Compresseur Master au Control Rate (5.5 kHz)
+        const float gSynEff = gSynth * s_scSynth.curGain;
+        const float gTbEff  = gTb * s_scTb.curGain;
+        const float outScale = gMaster * 32760.0f;
+
+        // 3. Rendu Audio Rate par sous-blocs de 16 éch. en IRAM (0 cache miss Flash, 0 call8/sample, 0 spill FPU !)
+        float synLBuf[CTRL_DIV], synRBuf[CTRL_DIV];
+        float tbBuf[CTRL_DIV], trBuf[CTRL_DIV];
+
+        // 3a. Synthé actif uniquement
+        switch (p.engine) {
+            case ENGINE_STYLO:   s_stylo.renderSubBlock(synLBuf, synRBuf, subN, gSynEff); break;
+            case ENGINE_MOOG:    s_moog.renderSubBlock(p.moog, u.moogC, synLBuf, synRBuf, subN, gSynEff); break;
+            case ENGINE_JUNO:    s_juno.renderSubBlock(p.juno, u.junoC, synLBuf, synRBuf, subN, gSynEff); break;
+            case ENGINE_ODYSSEY: s_odyssey.renderSubBlock(p.odyssey, u.arpC, synLBuf, synRBuf, subN, gSynEff); break;
+            case ENGINE_PROONE:  s_proone.renderSubBlock(p.proone, u.proC, synLBuf, synRBuf, subN, gSynEff); break;
+        }
+
+        // 3b. TB-303 Acid Bass Line
+        if (tbNeed) s_tb.renderSubBlock(p.tb, tbBuf, subN, gTbEff);
+        else        for (int j = 0; j < subN; ++j) tbBuf[j] = 0.0f;
+
+        // 3c. TR-808 / TR-909
+        for (int j = 0; j < subN; ++j) trBuf[j] = 0.0f;
+        for (int d = 0; d < nActDrums; ++d) {
+            s_drums[actDrums[d]].renderSubBlock(trBuf, subN);
+        }
+
+        // 3d. Mixage + Drive + Reverb + Master Bus Compressor + sortie I2S int16
+        float subPeak = mixAndMasterSubBlock(
+            synLBuf, synRBuf, tbBuf, trBuf, subN, gTr,
+            synToClean, synToDrv, synToRev,
+            tbToClean,  tbToDrv,  tbToRev,
+            trToClean,  trToDrv,  trToRev,
+            drvC, cCab, gRev, outScale,
+            outInterleaved + base * 2);
+
+        // Mise à jour enveloppe Compresseur Master au Control Rate (2.75 kHz)
         s_comp.updateCR(subPeak);
     }
-    compGrDb_ = s_comp.lastGrDb;
+    compGrDb_.store(s_comp.lastGrDb, std::memory_order_relaxed);
+}
+
+void AudioEngine::setUsbStream(bool enable) {
+    if (enable) {
+        if (usbStream_.load(std::memory_order_acquire)) return; // No-op si déjà actif (évite reset sur retry 'c')
+        if (!s_usbRing) {
+            s_usbRing = static_cast<uint8_t*>(ps_malloc(USB_RING_SLOTS * USB_SLOT_BYTES));
+            if (!s_usbRing) s_usbRing = static_cast<uint8_t*>(malloc(USB_RING_SLOTS * USB_SLOT_BYTES));
+        }
+        if (s_usbRing) {
+            s_usbTxOff = 0;
+            s_usbRd.store(s_usbWr.load(std::memory_order_acquire), std::memory_order_release);
+            usbStream_.store(true, std::memory_order_release);
+        }
+    } else {
+        usbStream_.store(false, std::memory_order_release);
+        s_usbTxOff = 0;
+    }
+}
+
+int AudioEngine::pumpUsbStream() {
+    if (!usbStream_.load(std::memory_order_acquire) || !s_usbRing) return 0;
+    int totalBytes = 0;
+    int emptyWaits = 0;
+    const int64_t tStart = esp_timer_get_time();
+    uint32_t rd = s_usbRd.load(std::memory_order_relaxed);
+    uint32_t wr = s_usbWr.load(std::memory_order_acquire);
+
+    // Sur ESP32-S3 HWCDC, le buffer TX par défaut vaut 256 octets (< 1032 octets par paquet STYA) :
+    // on émet donc par tranches non bloquantes de availableForWrite() avec suivi d'offset s_usbTxOff !
+    while (totalBytes < (USB_SLOT_BYTES * 4) && rd != wr) {
+        int avail = Serial.availableForWrite();
+        if (avail <= 0) {
+            if (++emptyWaits > 6 || (esp_timer_get_time() - tStart) >= 2000) break;
+            delayMicroseconds(100);
+            continue;
+        }
+        emptyWaits = 0;
+        const uint8_t* pkt = s_usbRing + (rd % USB_RING_SLOTS) * USB_SLOT_BYTES;
+        int rem = USB_SLOT_BYTES - s_usbTxOff;
+        int chunk = (avail < rem) ? avail : rem;
+        size_t n = Serial.write(pkt + s_usbTxOff, static_cast<size_t>(chunk));
+        if (n == 0) break;
+        s_usbTxOff += static_cast<int>(n);
+        totalBytes += static_cast<int>(n);
+        if (s_usbTxOff >= USB_SLOT_BYTES) {
+            s_usbTxOff = 0;
+            ++rd;
+            s_usbRd.store(rd, std::memory_order_release);
+            wr = s_usbWr.load(std::memory_order_acquire);
+        }
+        if ((esp_timer_get_time() - tStart) >= 2000) break;
+    }
+    return totalBytes;
 }
 
 void AudioEngine::audioTaskLoop() {
     int16_t pcm[BLOCK_FRAMES * 2];
     const float blockBudgetUs = (static_cast<float>(BLOCK_FRAMES) / SAMPLE_RATE) * 1e6f; // ~5805 µs
+    float smoothCpu = 0.0f;
 
-    while (running_) {
+    while (running_.load(std::memory_order_acquire)) {
         int64_t t0 = esp_timer_get_time();
         renderBlock(pcm, BLOCK_FRAMES);
         int64_t dt = esp_timer_get_time() - t0;
-        cpuLoadPct_ = cpuLoadPct_ * 0.90f + (static_cast<float>(dt) * (100.0f / blockBudgetUs)) * 0.10f;
+        smoothCpu = smoothCpu * 0.90f + (static_cast<float>(dt) * (100.0f / blockBudgetUs)) * 0.10f;
+        cpuLoadPct_.store(smoothCpu, std::memory_order_relaxed);
+
+        // Copie non bloquante vers l'anneau USB-CDC (paquet STYA 1032 o complet, aligné 8 o, barrières atomiques)
+        bool usbOn = usbStream_.load(std::memory_order_acquire);
+        if (usbOn && s_usbRing) {
+            if (!s_usbWasOn) { s_usbSeq = 0; s_usbWasOn = true; }
+            uint16_t seq = s_usbSeq++;
+            uint32_t wr = s_usbWr.load(std::memory_order_relaxed);
+            uint32_t rd = s_usbRd.load(std::memory_order_acquire);
+            if ((wr - rd) < static_cast<uint32_t>(USB_RING_SLOTS - 1)) {
+                uint8_t* dst = s_usbRing + (wr % USB_RING_SLOTS) * USB_SLOT_BYTES;
+                dst[0] = 'S'; dst[1] = 'T'; dst[2] = 'Y'; dst[3] = 'A';
+                dst[4] = static_cast<uint8_t>(seq & 0xFF);
+                dst[5] = static_cast<uint8_t>((seq >> 8) & 0xFF);
+                dst[6] = static_cast<uint8_t>(USB_BLOCK_BYTES & 0xFF);
+                dst[7] = static_cast<uint8_t>((USB_BLOCK_BYTES >> 8) & 0xFF);
+                memcpy(dst + 8, pcm, USB_BLOCK_BYTES);
+                s_usbWr.store(wr + 1, std::memory_order_release);
+            }
+        } else {
+            s_usbWasOn = false;
+        }
 
         size_t written = 0;
         i2s_channel_write(s_txChan, pcm, sizeof(pcm), &written, pdMS_TO_TICKS(50));
@@ -1596,4 +2253,5 @@ void AudioEngine::audioTaskLoop() {
             vTaskDelay(1);
         }
     }
+    taskExited_.store(true, std::memory_order_release);
 }

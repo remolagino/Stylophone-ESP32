@@ -213,9 +213,10 @@
   }
   .mk-dial{position:relative; width:56px; height:56px; display:flex; align-items:center; justify-content:center}
   .mk.sm .mk-dial{width:50px; height:50px}
-  .mk-ticks{position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:visible}
+  .mk-ticks{position:absolute; top:0; right:0; bottom:0; left:0; width:100%; height:100%; pointer-events:none; overflow:visible}
   .mk-skirt{
     position:relative; width:33px; height:33px; border-radius:50%;
+    background:#17191d;
     background:
       repeating-conic-gradient(from 0deg, #1b1d22 0deg 14deg, #0d0e11 14deg 24deg, #2b2e35 24deg 30deg),
       radial-gradient(circle,#1c1e22,#090a0c);
@@ -231,6 +232,7 @@
   }
   .mk-cap{
     width:21px; height:21px; border-radius:50%;
+    background:linear-gradient(135deg,#e5e9ef,#9ba1ab);
     background:conic-gradient(from 40deg,#c5cad2,#f6f8fb,#9ba1ab,#eaedf2,#9096a0,#f2f5f9,#c5cad2);
     border:1px solid #353840;
     box-shadow:inset 0 1px 2px rgba(255,255,255,.65), 0 1px 2px rgba(0,0,0,.7);
@@ -268,7 +270,7 @@
   .mrk-v{width:17px; height:34px}
   /* Effet 3D bascule gauche/droite (horizontal) */
   .mrk-h::before{
-    content:""; position:absolute; inset:0;
+    content:""; position:absolute; top:0; right:0; bottom:0; left:0;
     background:linear-gradient(90deg, rgba(255,255,255,.32) 0%, rgba(255,255,255,.06) 44%, rgba(0,0,0,.45) 52%, rgba(0,0,0,.18) 100%);
   }
   .mrk-h.on::before{
@@ -276,7 +278,7 @@
   }
   /* Effet 3D bascule haut/bas (vertical) */
   .mrk-v::before{
-    content:""; position:absolute; inset:0;
+    content:""; position:absolute; top:0; right:0; bottom:0; left:0;
     background:linear-gradient(180deg, rgba(0,0,0,.42) 0%, rgba(0,0,0,.12) 44%, rgba(255,255,255,.32) 54%, rgba(255,255,255,.08) 100%);
   }
   .mrk-v.on::before{
@@ -421,7 +423,7 @@
     border:1.5px solid #484d55; box-shadow:0 4px 10px rgba(0,0,0,.6), inset 0 1px 1px #fff;
     display:flex; align-items:center; justify-content:center;
   }
-  .tr-bk-ticks{position:absolute; inset:0; width:100%; height:100%; pointer-events:none}
+  .tr-bk-ticks{position:absolute; top:0; right:0; bottom:0; left:0; width:100%; height:100%; pointer-events:none}
   .tr-bk-cap{
     position:relative; width:48px; height:48px; border-radius:50%;
     background:radial-gradient(circle at 35% 30%, #3a3d42 0%, #191a1d 65%, #0c0d0f 100%);
@@ -461,7 +463,7 @@
   .trk-lbl{font-size:.40rem; font-weight:900; letter-spacing:.03em; color:#c8c3b8; text-transform:uppercase; line-height:1; white-space:nowrap}
   .m909 .trk-lbl{color:#35332f}
   .trk-dial{position:relative; width:36px; height:36px; display:flex; align-items:center; justify-content:center}
-  .trk-ticks{position:absolute; inset:0; width:100%; height:100%; pointer-events:none}
+  .trk-ticks{position:absolute; top:0; right:0; bottom:0; left:0; width:100%; height:100%; pointer-events:none}
   .trk-cap{
     position:relative; width:22px; height:22px; border-radius:50%;
     background:radial-gradient(circle at 35% 30%, #3a3d42 0%, #17181a 72%, #0a0b0c 100%);
@@ -588,7 +590,7 @@
     margin-bottom:2px; font-size:.52rem; font-weight:900; text-align:center; color:#cfcac0;
   }
   .m909 .tr-step-nums{color:#353430}
-  .tr-pads{display:grid; grid-template-columns:repeat(16,minmax(32px,1fr)); gap:4px; min-width:540px}
+  .tr-pads{display:grid; grid-template-columns:repeat(16,minmax(32px,1fr)); gap:4px; min-width:540px; contain:layout style}
   .tpad{
     border-radius:4px; padding:6px 2px 10px; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:space-between;
     height:50px; border:1.5px solid #111; user-select:none; transition:transform .05s;
@@ -623,7 +625,7 @@
   }
   .m909 .tr-start.playing{background:linear-gradient(180deg,#ff7638,#d94d14); color:#fff; border-color:#6b2206}
 
-  .tr-mini-wrap{padding:6px 12px 9px; border-top:1px solid rgba(128,128,128,.25); background:rgba(0,0,0,.18)}
+  .tr-mini-wrap{padding:6px 12px 9px; border-top:1px solid rgba(128,128,128,.25); background:rgba(0,0,0,.18); contain:layout paint}
   .m909 .tr-mini-wrap{background:rgba(0,0,0,.05)}
   .tr-mini-hdr{display:flex; justify-content:space-between; align-items:center; margin-bottom:5px; cursor:pointer; user-select:none}
   .tr-mini-hdr span{font-size:.54rem; font-weight:900; letter-spacing:.08em; text-transform:uppercase; opacity:.8}
@@ -700,9 +702,10 @@
   }
   .tk-lbl{font-size:.45rem; font-weight:900; letter-spacing:.04em; color:#171a1f; text-transform:uppercase; text-align:center; white-space:nowrap; line-height:1.05}
   .tk-dial{position:relative; width:52px; height:52px; display:flex; align-items:center; justify-content:center}
-  .tk-ticks{position:absolute; inset:0; width:100%; height:100%; pointer-events:none}
+  .tk-ticks{position:absolute; top:0; right:0; bottom:0; left:0; width:100%; height:100%; pointer-events:none}
   .tk-cap{
     position:relative; width:32px; height:32px; border-radius:50%;
+    background:linear-gradient(135deg,#f2f5f8 0%,#a4acb8 100%);
     background:
       radial-gradient(circle at 50% 50%, rgba(255,255,255,.15) 0%, rgba(255,255,255,0) 60%, rgba(0,0,0,.22) 100%),
       conic-gradient(from 25deg, #f7f9fb 0deg, #b5bcc6 52deg, #eff2f6 112deg, #8e96a2 178deg, #f4f6f9 235deg, #a4acb8 302deg, #f7f9fb 360deg);
@@ -762,7 +765,7 @@
   .tb-tr-lbl{font-size:.58rem; font-family:ui-monospace,monospace; font-weight:900; color:#a83212; min-width:34px}
 
   .tb-seq-wrap{overflow-x:auto; padding-bottom:2px}
-  .tb-seq{display:grid; grid-template-columns:repeat(16,minmax(42px,1fr)); gap:4px; min-width:690px}
+  .tb-seq{display:grid; grid-template-columns:repeat(16,minmax(42px,1fr)); gap:4px; min-width:690px; contain:layout style}
   .tb-step{
     background:linear-gradient(180deg,#eceff3,#d6dae0); border:1.5px solid #727882; border-radius:5px; padding:4px 2px 3px;
     display:flex; flex-direction:column; align-items:center; gap:2px; cursor:pointer; user-select:none;
@@ -1650,7 +1653,7 @@
   .pk.sm{width:46px}
   .pk-dial{position:relative; width:50px; height:50px; display:flex; align-items:center; justify-content:center}
   .pk.sm .pk-dial{width:46px; height:46px}
-  .pk-ticks{position:absolute; inset:0; width:100%; height:100%; pointer-events:none}
+  .pk-ticks{position:absolute; top:0; right:0; bottom:0; left:0; width:100%; height:100%; pointer-events:none}
   .pk-cap{
     position:relative; width:24px; height:24px; border-radius:50%;
     background:radial-gradient(circle at 35% 30%, #3d424c 0%, #1c1e24 55%, #0c0d10 100%);
@@ -1716,7 +1719,7 @@
     .po-grid > *{grid-column:auto !important; grid-row:auto !important}
   }
 
-  /* --- BANDEAU REBIRTH : BANQUES PATTERNS A-H + SONG MODE --- */
+  /* --- BANDEAU REBIRTH : BANQUES PATTERNS TR & 303 INDÉPENDANTES (A–H + BREAK) + SONG MODE --- */
   .song-bar{
     background:linear-gradient(180deg,#201f1d,#141312);
     border:1px solid #443f37; border-left:4px solid var(--tr-org);
@@ -1724,29 +1727,58 @@
     display:flex; flex-direction:column; gap:7px;
   }
   .song-top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+  .song-lanes{display:flex;flex-direction:column;gap:4px;flex:1;min-width:260px}
+  .song-lane{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+  .lane-tag{
+    font-size:.6rem;font-weight:900;letter-spacing:.08em;text-transform:uppercase;
+    padding:2px 6px;border-radius:4px;min-width:34px;text-align:center;
+    font-family:ui-monospace,monospace;
+  }
+  .lane-tag.tr{background:rgba(232,93,36,.2);color:#ff9b70;border:1px solid #b84a1c}
+  .lane-tag.tb{background:rgba(61,142,230,.2);color:#7db9ff;border:1px solid #2b6cb8}
   .song-edit-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding-top:5px;border-top:1px solid #2b2824}
   .mem-row{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding-top:5px;border-top:1px solid #2b2824}
   .mem-lbl{font-size:.66rem;font-weight:800;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
   .mem-sel{background:#121214;color:var(--txt);border:1px solid #443f37;border-radius:6px;padding:4px 7px;font-size:.72rem;font-weight:700;min-width:135px;max-width:220px}
   .song-lbl{font-size:.72rem;font-weight:900;letter-spacing:.08em;color:var(--gold2);text-transform:uppercase}
-  .banks{display:flex;gap:3px;flex-wrap:wrap}
+  .banks{display:flex;gap:3px;flex-wrap:wrap;align-items:center}
   .bk{
-    min-width:34px;padding:3px 5px;border-radius:5px;border:1px solid #4a453d;
-    background:#1b1a18;color:#b8b2a6;font-weight:900;font-size:.72rem;cursor:pointer;position:relative;
+    min-width:31px;padding:3px 4px;border-radius:5px;border:1px solid #4a453d;
+    background:#1b1a18;color:#b8b2a6;font-weight:900;font-size:.7rem;cursor:pointer;position:relative;
     display:inline-flex;flex-direction:column;align-items:center;line-height:1.05;
   }
-  .bk small{font-size:.5rem;font-weight:700;opacity:.75;margin-top:1px}
+  .bk small{font-size:.46rem;font-weight:700;opacity:.75;margin-top:1px}
   .bk.has::after{content:"";position:absolute;top:2px;right:2px;width:4px;height:4px;border-radius:50%;background:#44c45c}
   .bk.sel{background:var(--tr-org);color:#fff;border-color:#ff9b70}
+  .bk.tb-bk.sel{background:#2d7cd6;color:#fff;border-color:#84c0ff}
+  .bk.mute-bk{min-width:26px;color:#8e887d;border-style:dashed}
+  .bk.mute-bk.sel{background:#522323;color:#ff9c9c;border-color:#d85050;border-style:solid}
   .bk.song-now{background:#2d2719;color:var(--gold2);border-color:var(--gold);box-shadow:0 0 8px rgba(212,175,55,.45)}
+  .bk.tb-bk.song-now{background:#18283c;color:#9cd0ff;border-color:#5ea8ff;box-shadow:0 0 8px rgba(94,168,255,.45)}
   .bk.copy-target{border-color:#ffd452;box-shadow:0 0 8px rgba(255,212,82,.55);animation:none}
-  .song-chain{display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:.72rem}
-  .sbar-chip{
-    background:#262421;color:var(--cream);border:1px solid #524c42;border-radius:5px;
-    padding:2px 4px 2px 7px;font-weight:800;cursor:pointer;font-size:.7rem;
-    display:inline-flex;align-items:center;gap:4px;
+  .dup-mini{
+    padding:3px 6px;border-radius:4px;border:1px solid #46423a;background:#191816;
+    color:#b8b2a6;font-size:.6rem;font-weight:800;cursor:pointer;margin-left:2px;
   }
-  .sbar-chip.now{background:var(--gold);color:#14120e;border-color:#fff;box-shadow:0 0 8px rgba(212,175,55,.6)}
+  .dup-mini:hover{border-color:var(--gold);color:#fff}
+  .dup-mini.on{background:#e85d24;color:#fff;border-color:#ff9b70}
+  .song-chain{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:.72rem}
+  .sbar-chip{
+    background:#1f1e1b;color:var(--cream);border:1px solid #4c463d;border-radius:6px;
+    padding:2px 4px 2px 6px;font-weight:800;font-size:.68rem;
+    display:inline-flex;align-items:center;gap:3px;
+  }
+  .sbar-chip.now{background:#342c1a;color:#fff;border-color:var(--gold);box-shadow:0 0 8px rgba(212,175,55,.55)}
+  .sbar-num{color:#9a9386;font-family:ui-monospace,monospace;font-size:.62rem;cursor:pointer;padding:1px 2px}
+  .sbar-chip.now .sbar-num{color:var(--gold2)}
+  .sbar-part{
+    border:none;border-radius:3px;padding:1px 5px;font-size:.64rem;font-weight:900;
+    cursor:pointer;font-family:ui-monospace,monospace;line-height:1.25;
+  }
+  .sbar-part.tr{background:rgba(232,93,36,.28);color:#ffb088;border:1px solid rgba(232,93,36,.5)}
+  .sbar-part.tb{background:rgba(61,142,230,.28);color:#9cd0ff;border:1px solid rgba(61,142,230,.5)}
+  .sbar-part.off{background:rgba(255,255,255,.06);color:#7a756c;border:1px solid #3c3832}
+  .sbar-part:hover{filter:brightness(1.25)}
   .sbar-del{
     background:rgba(0,0,0,.35);color:inherit;border:none;border-radius:3px;
     font-size:.66rem;font-weight:900;padding:0 4px;cursor:pointer;line-height:1.25;
@@ -1778,39 +1810,249 @@
   .arp-grp .pill.on{background:#3d8ee6;color:#fff;border-color:#7db9ff}
   .kpad.arp-lit{fill:#9ce0ff!important}
 
-  /* --- TABLE DE MIXAGE (MIXER + MASTER FX) --- */
+  /* --- TABLE DE MIXAGE (CONSOLE STUDIO 4000-G + RACK 19") --- */
+  .mx-shell{
+    display:grid; grid-template-columns:14px 1fr 14px;
+    border-radius:10px; overflow:hidden; contain:layout style;
+    box-shadow:0 16px 38px rgba(0,0,0,.78), inset 0 1px 0 rgba(255,255,255,.08);
+    border:1px solid #181410;
+  }
+  .mx-wood{
+    background:
+      repeating-linear-gradient(90deg, rgba(0,0,0,.22) 0 2px, transparent 2px 5px),
+      linear-gradient(180deg, #5d361d 0%, #3d2110 50%, #2a1509 100%);
+    box-shadow:inset 0 0 8px rgba(0,0,0,.65);
+  }
   .mix-desk{
-    background:linear-gradient(180deg,#24262b,#16171a);
-    border:2px solid #3f434d; border-top:4px solid var(--gold);
-    border-radius:12px; padding:12px 14px; box-shadow:0 12px 28px rgba(0,0,0,.6);
+    background:
+      repeating-linear-gradient(180deg, rgba(255,255,255,.018) 0 1px, transparent 1px 3px),
+      linear-gradient(180deg, #2b2e35 0%, #1d2026 55%, #16181d 100%);
+    padding:10px 12px 12px;
+    border-top:2px solid #484d59;
   }
-  .mix-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
-  .strip{
-    background:#131417; border:1px solid #353842; border-radius:8px; padding:10px;
-    display:flex; flex-direction:column; gap:8px;
+  .mx-top{
+    display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;
+    padding-bottom:8px; margin-bottom:10px;
+    border-bottom:1px solid #353944;
   }
-  .strip-hd{
-    text-align:center; font-size:.74rem; font-weight:900; letter-spacing:.1em;
-    text-transform:uppercase; color:var(--gold2); border-bottom:1px solid #2e313a; padding-bottom:5px;
+  .mx-brand{
+    font-size:.9rem; font-weight:900; letter-spacing:.14em; color:#e9ecf2;
+    text-transform:uppercase; display:flex; align-items:baseline; gap:8px;
   }
-  .strip-sends{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+  .mx-brand span{
+    background:linear-gradient(180deg,#d84836,#a6281c); color:#fff;
+    padding:1px 6px; border-radius:3px; font-size:.66rem; letter-spacing:.12em;
+    box-shadow:0 1px 3px rgba(0,0,0,.5);
+  }
+  .mx-brand small{font-size:.62rem; font-weight:700; color:#8d95a6; letter-spacing:.1em}
+  .mx-body{
+    display:grid; grid-template-columns:minmax(290px,1.02fr) minmax(320px,1.18fr);
+    gap:10px; align-items:stretch;
+  }
+  @media (max-width:860px){ .mx-body{ grid-template-columns:1fr; } }
+
+  /* 4 Tranches verticales Console */
+  .mx-chans{
+    display:grid; grid-template-columns:repeat(4,1fr); gap:6px;
+    background:#121419; border:1px solid #303440; border-radius:8px;
+    padding:8px 6px; box-shadow:inset 0 2px 10px rgba(0,0,0,.6);
+  }
+  @media (max-width:460px){ .mx-chans{ grid-template-columns:repeat(2,1fr); } }
+  .mx-chan{
+    background:linear-gradient(180deg,#24272f 0%, #191b21 100%);
+    border:1px solid #343844; border-radius:6px;
+    padding:6px 5px 7px; display:flex; flex-direction:column; align-items:center; gap:6px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
+  }
+  .mx-chan.master{
+    background:linear-gradient(180deg,#292528 0%, #1c181b 100%);
+    border-color:#68453c;
+  }
+  .mx-ch-num{
+    font-size:.54rem; font-weight:900; letter-spacing:.12em; color:#8b93a5;
+    text-transform:uppercase;
+  }
+  .mx-chan.master .mx-ch-num{ color:#f2a679; }
+  .mx-ch-val{
+    font-family:ui-monospace,monospace; font-size:.66rem; font-weight:900;
+    color:#7de694; background:#0b0d10; border:1px solid #2b2f3a;
+    border-radius:4px; padding:2px 6px; min-width:42px; text-align:center;
+    box-shadow:inset 0 1px 3px rgba(0,0,0,.7);
+  }
+  .mx-chan.master .mx-ch-val{ color:#f6c667; }
+  .mx-oct-row{
+    display:flex; flex-direction:column; align-items:center; gap:3px; width:100%;
+    background:rgba(0,0,0,.25); border:1px solid #2a2e38; border-radius:5px; padding:3px 2px;
+  }
+  .mx-oct-lbl{font-size:.5rem; font-weight:800; color:#8e96a8; letter-spacing:.08em; text-transform:uppercase}
+  .mx-oct-lbl b{color:#7db9ff; margin-left:3px; font-family:ui-monospace,monospace}
+  .mx-oct-btns{display:flex; gap:2px; width:100%}
+  .mx-oct-btns button{
+    flex:1; padding:2px 0; font-size:.58rem; font-weight:900; border-radius:3px;
+    border:1px solid #3c4250; background:#1c1f26; color:#c8cedb; cursor:pointer;
+  }
+  .mx-oct-btns button:active{background:#3d8ee6; color:#fff}
+  .mx-sends{display:grid; grid-template-columns:1fr 1fr; gap:4px; width:100%}
   .snd-btn{
-    padding:6px 4px; border-radius:5px; border:1px solid #3c404b; background:#1e2026;
-    color:#9fa6b4; font-weight:900; font-size:.68rem; cursor:pointer; text-align:center;
+    padding:5px 2px; border-radius:4px; border:1px solid #3d4250;
+    background:linear-gradient(180deg,#252830,#1a1c22);
+    color:#9ca4b4; font-weight:900; font-size:.58rem; letter-spacing:.04em;
+    cursor:pointer; text-align:center; text-transform:uppercase;
+    box-shadow:0 1px 2px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.07);
   }
-  .snd-btn.drv.on{background:linear-gradient(180deg,#f05d36,#c93418);color:#fff;border-color:#ff9473;box-shadow:0 0 8px rgba(240,93,54,.45)}
-  .snd-btn.rev.on{background:linear-gradient(180deg,#3d8ee6,#2262ad);color:#fff;border-color:#7db9ff;box-shadow:0 0 8px rgba(61,142,230,.45)}
-  .snd-btn.mute.on{background:#8a2020;color:#fff;border-color:#e04848}
-  .comp-row{display:grid;grid-template-columns:1.45fr 1fr;gap:10px;margin-top:10px}
-  @media (max-width:740px){.comp-row{grid-template-columns:1fr}}
-  .comp-params{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:6px 10px}
-  .gr-wrap{display:flex;align-items:center;gap:8px;background:#0b0c0e;border:1px solid #2b2e37;border-radius:6px;padding:5px 8px}
-  .gr-lbl{font-size:.62rem;font-weight:900;letter-spacing:.08em;color:var(--mut);text-transform:uppercase;white-space:nowrap}
-  .gr-bar{flex:1;height:9px;background:#1a1c22;border-radius:4px;overflow:hidden;border:1px solid #2c303a}
-  .gr-fill{height:100%;width:0%;background:linear-gradient(90deg,#52d46e 0%,#f0b43a 55%,#e84830 100%);border-radius:3px}
-  .gr-val{font-size:.66rem;font-weight:900;font-family:ui-monospace,monospace;color:#f0b43a;min-width:52px;text-align:right}
-  .sc-led{display:inline-block;width:9px;height:9px;border-radius:50%;background:#2d313b;border:1px solid #484d5b;vertical-align:middle;margin-left:6px}
-  .sc-led.pump{background:#52d4ff;border-color:#bfefff;box-shadow:0 0 8px #52d4ff}
+  .snd-btn.drv.on{background:linear-gradient(180deg,#f2683c,#c43216);color:#fff;border-color:#ff9b7a;box-shadow:0 0 9px rgba(240,93,54,.55)}
+  .snd-btn.rev.on{background:linear-gradient(180deg,#4496ee,#1e60ad);color:#fff;border-color:#84c0ff;box-shadow:0 0 9px rgba(61,142,230,.55)}
+  .snd-btn.mute{width:100%; padding:5px 4px; font-size:.6rem; letter-spacing:.08em}
+  .snd-btn.mute.on{background:linear-gradient(180deg,#d83434,#8e1a1a);color:#fff;border-color:#ff7878;box-shadow:0 0 9px rgba(224,60,60,.55)}
+  .mx-fader-area{
+    display:flex; align-items:center; justify-content:center; gap:5px;
+    flex:0 0 auto; margin-top:auto; width:100%; padding:4px 0 14px;
+  }
+  .mx-db-scale{
+    display:flex; flex-direction:column; justify-content:space-between; height:184px;
+    font-size:.48rem; font-family:ui-monospace,monospace; font-weight:800;
+    color:#737b8e; text-align:right; line-height:1; user-select:none;
+  }
+  .mx-db-scale .u0{color:#f0c45a}
+  .mx-fader-slot{
+    position:relative; width:28px; height:194px;
+    display:flex; align-items:center; justify-content:center;
+    background:#0c0d10; border:1px solid #2b2f3a; border-radius:4px;
+    box-shadow:inset 0 2px 6px rgba(0,0,0,.85);
+  }
+  .mx-fader-slot::before{
+    content:""; position:absolute; top:10px; bottom:10px; left:50%; width:3px;
+    transform:translateX(-50%); background:#050608; border-radius:2px;
+    box-shadow:inset 0 1px 2px #000, 0 0 0 1px rgba(255,255,255,.04);
+    pointer-events:none;
+  }
+  input[type=range].mx-vfader{
+    position:absolute; top:50%; left:50%;
+    width:184px; height:22px; margin:0; padding:0;
+    transform:translate(-50%,-50%) rotate(-90deg);
+    -webkit-appearance:none; appearance:none;
+    display:block; background:transparent; border:none; cursor:ns-resize; z-index:2;
+    touch-action:none;
+  }
+  input[type=range].mx-vfader::-webkit-slider-runnable-track{background:transparent; height:22px; border:none}
+  input[type=range].mx-vfader::-moz-range-track{background:transparent; height:22px; border:none}
+  input[type=range].mx-vfader::-webkit-slider-thumb{
+    -webkit-appearance:none; appearance:none;
+    width:14px; height:22px; margin:0; border-radius:2px;
+    background:linear-gradient(270deg,#e4e8f0 0%,#9ca4b4 42%,#3a3f4a 48%,#3a3f4a 52%,#aeb5c4 58%,#737a8a 100%);
+    border:1px solid #121418;
+    box-shadow:-3px 0 6px rgba(0,0,0,.75), inset -1px 0 0 rgba(255,255,255,.65);
+  }
+  input[type=range].mx-vfader::-moz-range-thumb{
+    width:14px; height:22px; border-radius:2px; box-sizing:border-box;
+    background:linear-gradient(270deg,#e4e8f0 0%,#9ca4b4 42%,#3a3f4a 48%,#3a3f4a 52%,#aeb5c4 58%,#737a8a 100%);
+    border:1px solid #121418;
+    box-shadow:-3px 0 6px rgba(0,0,0,.75), inset -1px 0 0 rgba(255,255,255,.65);
+  }
+  input[type=range].mx-vfader.mst::-webkit-slider-thumb{
+    background:linear-gradient(270deg,#ff7664 0%,#d93828 42%,#2a0b08 48%,#2a0b08 52%,#e04230 58%,#961d12 100%);
+  }
+  input[type=range].mx-vfader.mst::-moz-range-thumb{
+    background:linear-gradient(270deg,#ff7664 0%,#d93828 42%,#2a0b08 48%,#2a0b08 52%,#e04230 58%,#961d12 100%);
+  }
+  .mx-scribble{
+    width:100%; background:linear-gradient(180deg,#efe7d2,#dfd4b8);
+    color:#182034; border-radius:2px; padding:3px 3px 2px; text-align:center;
+    box-shadow:inset 0 1px 2px rgba(255,255,255,.65), 0 1px 3px rgba(0,0,0,.55);
+    border:1px solid #9c927a; transform:rotate(-1deg);
+  }
+  .mx-chan:nth-child(2) .mx-scribble{transform:rotate(.7deg)}
+  .mx-chan:nth-child(3) .mx-scribble{transform:rotate(-.6deg)}
+  .mx-chan:nth-child(4) .mx-scribble{transform:rotate(.9deg)}
+  .mx-scribble svg{display:block; width:100%; height:22px; margin:0 auto}
+  .mx-scribble small{
+    display:block; font-family:ui-monospace,monospace; font-size:.44rem;
+    color:#585042; font-weight:800; letter-spacing:.08em; text-transform:uppercase;
+    margin-top:-1px;
+  }
+
+  /* Rack 19" 3 étages à droite */
+  .mx-rack{display:flex; flex-direction:column; gap:8px}
+  .mx-u{
+    background:linear-gradient(180deg,#23262e 0%,#17191f 100%);
+    border:1px solid #393e4c; border-radius:7px; padding:8px 10px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.06), 0 4px 10px rgba(0,0,0,.45);
+    display:flex; flex-direction:column; gap:7px; position:relative;
+  }
+  .mx-u.fx{border-left:3px solid #e6a83a}
+  .mx-u.comp{border-left:3px solid #52d46e}
+  .mx-u.sc{border-left:3px solid #52d4ff}
+  .mx-u-hd{
+    display:flex; justify-content:space-between; align-items:center; gap:6px;
+    border-bottom:1px solid #2d313d; padding-bottom:4px;
+  }
+  .mx-u-title{
+    font-size:.66rem; font-weight:900; letter-spacing:.11em; text-transform:uppercase;
+    color:#e2e6ef; display:flex; align-items:center; gap:6px;
+  }
+  .mx-u-badge{
+    font-family:ui-monospace,monospace; font-size:.6rem; font-weight:900;
+    letter-spacing:.06em; padding:1px 6px; border-radius:3px;
+    background:#0d0f13; border:1px solid #2e323f; color:#f0c45a;
+  }
+  .mx-u-row{display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap}
+  .mx-knobs{
+    display:flex; align-items:flex-start; justify-content:space-around; flex-wrap:wrap; gap:6px 8px;
+  }
+  .mxk-cell{display:flex; flex-direction:column; align-items:center; gap:2px; min-width:54px}
+  .mxk-lbl{font-size:.52rem; font-weight:900; letter-spacing:.08em; color:#aeb5c6; text-transform:uppercase}
+  .mxk-val{font-family:ui-monospace,monospace; font-size:.56rem; font-weight:800; color:#dce2ee}
+  .mxk{
+    position:relative; width:46px; height:46px; cursor:ns-resize;
+    touch-action:none; user-select:none;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .mxk svg{position:absolute; top:0; right:0; bottom:0; left:0; width:100%; height:100%; pointer-events:none}
+  .mxk-cap{
+    position:relative; width:30px; height:30px; border-radius:50%;
+    background:radial-gradient(circle at 32% 28%, #585e6c 0%, #24272f 65%, #121418 100%);
+    border:2px solid #0e1014;
+    box-shadow:0 3px 6px rgba(0,0,0,.75), inset 0 1px 1px rgba(255,255,255,.25);
+    display:flex; justify-content:center;
+  }
+  .mxk-cap::before{
+    content:""; width:16px; height:16px; border-radius:50%;
+    position:absolute; top:5px; left:5px;
+    background:radial-gradient(circle at 35% 30%, #7d8596, #3d424e);
+    box-shadow:inset 0 1px 1px rgba(255,255,255,.35);
+  }
+  .mxk-cap::after{
+    content:""; position:absolute; top:2px; left:50%; width:2.5px; height:11px;
+    transform:translateX(-50%); background:#f4f7fc; border-radius:1px;
+    box-shadow:0 0 2px rgba(0,0,0,.8); z-index:2;
+  }
+  /* Code couleur SSL 4000 G sur les capuchons */
+  .mxk.c-amber .mxk-cap::before{background:radial-gradient(circle at 35% 30%,#ffbe55,#b86b14)}
+  .mxk.c-blue  .mxk-cap::before{background:radial-gradient(circle at 35% 30%,#68b6ff,#1f5ea8)}
+  .mxk.c-red   .mxk-cap::before{background:radial-gradient(circle at 35% 30%,#ff6f5c,#a82316)}
+  .mxk.c-green .mxk-cap::before{background:radial-gradient(circle at 35% 30%,#6ae284,#1f7e38)}
+  .mxk.c-gold  .mxk-cap::before{background:radial-gradient(circle at 35% 30%,#ffe066,#a88218)}
+  .mxk.c-cyan  .mxk-cap::before{background:radial-gradient(circle at 35% 30%,#70e4ff,#1c7c9e)}
+
+  /* VU-mètre analogique aiguille + barre LED GR */
+  .mx-comp-meter{
+    display:grid; grid-template-columns:126px 1fr; gap:8px; align-items:center;
+  }
+  @media (max-width:460px){ .mx-comp-meter{ grid-template-columns:1fr; } }
+  .vu-box{
+    background:linear-gradient(180deg,#f5e4b8 0%,#e5c985 75%,#cba85c 100%);
+    border:2px solid #0e1014; border-radius:5px; padding:2px 4px 1px;
+    box-shadow:inset 0 2px 6px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.08);
+    height:52px; position:relative; overflow:hidden; contain:layout paint;
+  }
+  .vu-svg{width:100%; height:100%; display:block}
+  .gr-wrap{display:flex;align-items:center;gap:6px;background:#0b0c0e;border:1px solid #2b2e37;border-radius:5px;padding:5px 7px;contain:layout paint}
+  .gr-lbl{font-size:.58rem;font-weight:900;letter-spacing:.08em;color:var(--mut);text-transform:uppercase;white-space:nowrap}
+  .gr-bar{flex:1;height:8px;background:#1a1c22;border-radius:4px;overflow:hidden;border:1px solid #2c303a}
+  .gr-fill{height:100%;width:100%;transform-origin:left center;transform:scaleX(0);background:linear-gradient(90deg,#52d46e 0%,#f0b43a 55%,#e84830 100%);border-radius:3px}
+  .gr-val{font-size:.62rem;font-weight:900;font-family:ui-monospace,monospace;color:#f0b43a;min-width:48px;text-align:right}
+  .sc-led{display:inline-block;width:9px;height:9px;border-radius:50%;background:#262b35;border:1px solid #484d5b;vertical-align:middle}
+  .sc-led.pump{background:#52d4ff;border-color:#bfefff;box-shadow:0 0 9px #52d4ff}
 
   /* --- Clavier Stylophone SVG --- */
   .kbd-box{
@@ -1926,10 +2168,10 @@
 
   <!-- ONGLETS (7 MACHINES + MIXER) -->
   <div class="tabs">
-    <div class="tab" onclick="showTab('stylo',this)">Stylo-S3</div>
+    <div class="tab active" onclick="showTab('stylo',this)">Stylo-S3</div>
     <div class="tab" onclick="showTab('moog',this)">Mini-D</div>
     <div class="tab" onclick="showTab('juno',this)">Jun-106</div>
-    <div class="tab active" onclick="showTab('odyssey',this)">Odyssey Mk3</div>
+    <div class="tab" onclick="showTab('odyssey',this)">Odyssey Mk3</div>
     <div class="tab" onclick="showTab('proone',this)">Pro-1</div>
     <div class="tab" onclick="showTab('tb303',this)">Acid-303</div>
     <div class="tab" onclick="showTab('tr808',this)">Beat-808/909</div>
@@ -1937,7 +2179,7 @@
   </div>
 
   <!-- ONGLET 1 : STYLOPHONE -->
-  <div id="stylo" class="pane">
+  <div id="stylo" class="pane active">
     <div class="panel">
       <div class="row">
         <div class="ctrl">
@@ -2588,7 +2830,7 @@
             <div class="juno-ctrl-col">
               <div class="juno-pttl" style="width:100%"><span>BENDER</span><span class="juno-fval" id="jv_bend">0%</span></div>
               <div class="juno-bender-box">
-                <input type="range" class="juno-bender" id="jr_bend" min="-100" max="100" value="0" oninput="setJunoBend(+this.value)" onpointerup="releaseJunoBend()" onmouseup="releaseJunoBend()" ontouchend="releaseJunoBend()" title="Levier Pitch Bender Roland (retour au centre au relâchement)">
+                <input type="range" class="juno-bender" id="jr_bend" min="-100" max="100" value="0" oninput="setJunoBend(+this.value)" onchange="releaseJunoBend()" onpointerup="releaseJunoBend()" onpointercancel="releaseJunoBend()" onmouseup="releaseJunoBend()" ontouchend="releaseJunoBend()" ontouchcancel="releaseJunoBend()" title="Levier Pitch Bender Roland (retour au centre au relâchement)">
               </div>
               <span class="juno-mini-ttl" style="color:#788292">PITCH WHEEL MIX</span>
             </div>
@@ -2628,7 +2870,7 @@
   </div>
 
   <!-- ONGLET 4 : ARP ODYSSEY REV 3 (Tôle poudre noire granitée + reflet studio + flancs métal + faders verticaux) -->
-  <div id="odyssey" class="pane active">
+  <div id="odyssey" class="pane">
     <div class="arp-shell">
       <div class="arp-cheek left"></div>
       <div class="arp-box">
@@ -3340,7 +3582,7 @@
         <div class="po-wheel-bar">
           <div class="po-wh-grp">
             <span class="po-wh-lbl">PITCH BEND</span>
-            <input type="range" id="poPitchWh" min="-100" max="100" value="0" oninput="setPoWheel('pitch',+this.value)" onpointerup="resetPoPitch()" ontouchend="resetPoPitch()">
+            <input type="range" id="poPitchWh" min="-100" max="100" value="0" oninput="setPoWheel('pitch',+this.value)" onchange="resetPoPitch()" onpointerup="resetPoPitch()" onpointercancel="resetPoPitch()" onmouseup="resetPoPitch()" ontouchend="resetPoPitch()" ontouchcancel="resetPoPitch()">
             <span class="pk-val" id="pv_pitch">0%</span>
           </div>
           <div class="po-wh-grp">
@@ -3594,149 +3836,272 @@
     </div>
   </div>
 
-  <!-- ONGLET 6 : MIXER & MASTER FX (Volumes + Sends Drive / Réverbe par instrument) -->
+  <!-- ONGLET 6 : MIXER & MASTER FX (Console Analogique 4000-G + Rack 19") -->
   <div id="mixer" class="pane">
-    <div class="mix-desk">
-      <div class="moog-head" style="border-bottom-color:#3a3e48">
-        <div class="moog-logo">MIXER <small>Volumes · Sends · Compresseur &amp; Sidechain</small></div>
+    <div class="mx-shell">
+      <div class="mx-wood"></div>
+      <div class="mix-desk">
+        <div class="mx-top">
+          <div class="mx-brand">CONSOLE <span>4000-G</span> <small>ANALOG MIXING DESK · MASTER BUS</small></div>
+          <span class="mx-u-badge" id="mxEspCpu" style="display:none;color:#7de694" title="Charge DSP Core 1 en temps réel sur l'ESP32-S3">ESP DSP —</span>
+        </div>
+
+        <div class="mx-body">
+          <!-- GAUCHE : 4 TRANCHES VERTICALES -->
+          <div class="mx-chans">
+            <!-- CH 1 : Synthé Live -->
+            <div class="mx-chan">
+              <div class="mx-ch-num">CH 1</div>
+              <div class="mx-ch-val" id="mx_v_synth">80%</div>
+              <div class="mx-sends">
+                <button class="snd-btn drv" id="mx_d_synth" onclick="togMixSend('synth','drive')" title="Envoyer vers Drive">DRV</button>
+                <button class="snd-btn rev on" id="mx_r_s_synth" onclick="togMixSend('synth','reverb')" title="Envoyer vers Reverb">REV</button>
+              </div>
+              <button class="snd-btn mute" id="mx_m_synth" onclick="togMixMute('synth')">MUTE</button>
+              <div class="mx-oct-row">
+                <div class="mx-oct-lbl">OCT<b id="mx_v_oct">0</b></div>
+                <div class="mx-oct-btns">
+                  <button onclick="stepOct(-1)">−</button>
+                  <button onclick="setOct(0)">0</button>
+                  <button onclick="stepOct(1)">+</button>
+                </div>
+              </div>
+              <div class="mx-fader-area">
+                <div class="mx-db-scale"><span>+6</span><span class="u0">0</span><span>-6</span><span>-12</span><span>-24</span><span>-∞</span></div>
+                <div class="mx-fader-slot">
+                  <input type="range" class="mx-vfader" id="mx_r_synth" min="0" max="100" value="80" oninput="setMixVol('synth',+this.value)" ondblclick="setMixVol('synth',80);this.value=80" title="Volume Synthé (double-clic : 80%)">
+                </div>
+              </div>
+              <div class="mx-scribble" aria-label="Synthé Live">
+                <svg viewBox="0 0 110 26" fill="none" stroke="#18233a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M27,8 C24,5 18,6 19,9.5 C20,12 28,12 27.5,16 C27,19.5 20,20 17,17.5 M33,12 L36,17.5 M41,11 L35,23.5 M44,18 L45,12 C47,10.5 51,10.5 51.5,13.5 L51.5,18 M58,6 L57,18 M54,11 L62,10 M66,6 L65,18 M65.5,14 C67.5,11 71.5,11 72,14 L72,18 M77,15 C81,15 84,13 83,11.5 C82,10 77,11 77,15 C77,18 81,19 85,17 M80,8.5 L84,5.5"/>
+                  <path d="M18,22.5 Q52,21 86,22.5" stroke-width="1.1" opacity=".35"/>
+                </svg>
+                <small>LIVE</small>
+              </div>
+            </div>
+
+            <!-- CH 2 : Acid-303 -->
+            <div class="mx-chan">
+              <div class="mx-ch-num">CH 2</div>
+              <div class="mx-ch-val" id="mx_v_tb">75%</div>
+              <div class="mx-sends">
+                <button class="snd-btn drv on" id="mx_d_tb" onclick="togMixSend('tb','drive')" title="Envoyer vers Drive">DRV</button>
+                <button class="snd-btn rev" id="mx_r_s_tb" onclick="togMixSend('tb','reverb')" title="Envoyer vers Reverb">REV</button>
+              </div>
+              <button class="snd-btn mute" id="mx_m_tb" onclick="togMixMute('tb')">MUTE</button>
+              <div class="mx-fader-area">
+                <div class="mx-db-scale"><span>+6</span><span class="u0">0</span><span>-6</span><span>-12</span><span>-24</span><span>-∞</span></div>
+                <div class="mx-fader-slot">
+                  <input type="range" class="mx-vfader" id="mx_r_tb" min="0" max="100" value="75" oninput="setMixVol('tb',+this.value)" ondblclick="setMixVol('tb',75);this.value=75" title="Volume Acid-303 (double-clic : 75%)">
+                </div>
+              </div>
+              <div class="mx-scribble" aria-label="Acid-303 Bassline">
+                <svg viewBox="0 0 110 26" fill="none" stroke="#18233a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M11,19 L17,6 L22,19 M13,14 L21,13.5 M31,12 C27,11 25,14 26,17 C27,19 31,19 33,17 M37,12 L37,18 M37,8 L37.5,8.2 M48,12 C44,11 42,14 43,17 C44,19 47,18 48,16 M49,6 L48,18 M53,14 L58,13.5 M62,8 C66,6 70,8 68,11 C66,12.5 64,12.5 67,13 C71,14 70,19 63,19 M78,8 C74,8 73,18 78,18 C83,18 83,8 78,8 M88,8 C92,6 96,8 94,11 C92,12.5 90,12.5 93,13 C97,14 96,19 89,19"/>
+                  <path d="M11,22.5 Q54,21 97,22.5" stroke-width="1.1" opacity=".35"/>
+                </svg>
+                <small>BASSLINE</small>
+              </div>
+            </div>
+
+            <!-- CH 3 : Beat-808 / 909 -->
+            <div class="mx-chan">
+              <div class="mx-ch-num">CH 3</div>
+              <div class="mx-ch-val" id="mx_v_tr">85%</div>
+              <div class="mx-sends">
+                <button class="snd-btn drv" id="mx_d_tr" onclick="togMixSend('tr','drive')" title="Envoyer vers Drive">DRV</button>
+                <button class="snd-btn rev" id="mx_r_s_tr" onclick="togMixSend('tr','reverb')" title="Envoyer vers Reverb">REV</button>
+              </div>
+              <button class="snd-btn mute" id="mx_m_tr" onclick="togMixMute('tr')">MUTE</button>
+              <div class="mx-fader-area">
+                <div class="mx-db-scale"><span>+6</span><span class="u0">0</span><span>-6</span><span>-12</span><span>-24</span><span>-∞</span></div>
+                <div class="mx-fader-slot">
+                  <input type="range" class="mx-vfader" id="mx_r_tr" min="0" max="100" value="85" oninput="setMixVol('tr',+this.value)" ondblclick="setMixVol('tr',85);this.value=85" title="Volume Beat-808/909 (double-clic : 85%)">
+                </div>
+              </div>
+              <div class="mx-scribble" aria-label="Beat-TR 808 909">
+                <svg viewBox="0 0 110 26" fill="none" stroke="#18233a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M16,19 L17,6 C22,5 25,8 23,11 C21,12.5 18,12.5 22,13 C26,14 25,19 16,19 M29,15 C33,15 35,13 34,11.5 C33,10 29,11 29,15 C29,18 33,19 36,17 M45,12 C41,11 39,14 40,17 C41,19 44,18 45,15 L46,18 M52,6 L51,18 M48,11 L56,10 M59,14 L64,13.5 M67,7 L78,6 M72.5,7 L72,19 M82,19 L83,6 C88,5 91,8 89,11 C87,13 84,13 83,13 M86,13 L92,19"/>
+                  <path d="M15,22.5 Q54,21 93,22.5" stroke-width="1.1" opacity=".35"/>
+                </svg>
+                <small>808 / 909</small>
+              </div>
+            </div>
+
+            <!-- MAIN : MASTER -->
+            <div class="mx-chan master">
+              <div class="mx-ch-num">MAIN</div>
+              <div class="mx-ch-val" id="mx_v_mst">85%</div>
+              <div class="mx-fader-area">
+                <div class="mx-db-scale"><span>+6</span><span class="u0">0</span><span>-6</span><span>-12</span><span>-24</span><span>-∞</span></div>
+                <div class="mx-fader-slot">
+                  <input type="range" class="mx-vfader mst" id="mx_r_mst" min="0" max="100" value="85" oninput="setMasterFxParam('master',+this.value,'mx_v_mst','%')" ondblclick="setMasterFxParam('master',85,'mx_v_mst','%');this.value=85" title="Volume Master (double-clic : 85%)">
+                </div>
+              </div>
+              <div class="mx-scribble" aria-label="Master Stereo Bus" style="background:linear-gradient(180deg,#f5d8b8,#e0b68a);border-color:#9e7048">
+                <svg viewBox="0 0 110 26" fill="none" stroke="#7c1410" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21,19 L23,6 L29,14 L35,6 L36,19 M46,12 C42,11 40,14 41,17 C42,19 45,18 46,15 L47,18 M56,12 C53,10 50,12 52,14 C55,15 57,17 54,18.5 C52,19 50,18 50,17 M62,6 L61,18 M58,11 L66,10 M70,15 C74,15 76,13 75,11.5 C74,10 70,11 70,15 C70,18 74,19 77,17 M82,18 L83,12 C84,11 88,10 90,12"/>
+                  <path d="M20,22.5 Q55,21 90,22.5" stroke-width="1.1" opacity=".38"/>
+                </svg>
+                <small>STEREO BUS</small>
+              </div>
+            </div>
+          </div>
+
+          <!-- DROITE : RACK 19" 3 ÉTAGES -->
+          <div class="mx-rack">
+            <!-- ÉTAGE 1 : FX RACK 70s -->
+            <div class="mx-u fx">
+              <div class="mx-u-hd">
+                <div class="mx-u-title">⚡ FX RACK 70s · SATURATION &amp; REVERB</div>
+                <span class="mx-u-badge" id="mx_drv_lbl">Disto</span>
+              </div>
+              <div class="mx-u-row">
+                <div class="mini-sel" id="mx_drv_sel" style="margin:0;flex:1;min-width:170px">
+                  <button class="pill" data-m="off" onclick="setMasterDriveMode('off')">Off</button>
+                  <button class="pill" data-m="crunch" onclick="setMasterDriveMode('crunch')">Crunch</button>
+                  <button class="pill on" data-m="disto" onclick="setMasterDriveMode('disto')">Disto</button>
+                  <button class="pill" data-m="fuzz" onclick="setMasterDriveMode('fuzz')">Fuzz</button>
+                </div>
+                <div class="mx-knobs" style="gap:12px">
+                  <div class="mxk-cell">
+                    <div class="mxk-lbl">DRIVE</div>
+                    <div class="mxk c-amber" data-mx="drive" data-min="0" data-max="100" data-step="1" data-def="55" title="Quantité de saturation (double-clic : 55%)"><div class="mxk-cap"></div></div>
+                    <div class="mxk-val" id="mx_v_drv">55%</div>
+                  </div>
+                  <div class="mxk-cell">
+                    <div class="mxk-lbl">REVERB</div>
+                    <div class="mxk c-blue" data-mx="reverb" data-min="0" data-max="100" data-step="1" data-def="35" title="Niveau de réverbe studio (double-clic : 35%)"><div class="mxk-cap"></div></div>
+                    <div class="mxk-val" id="mx_v_rev">35%</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ÉTAGE 2 : G-SERIES BUS COMPRESSOR -->
+            <div class="mx-u comp">
+              <div class="mx-u-hd">
+                <div class="mx-u-title">🎚️ G-SERIES BUS COMPRESSOR</div>
+                <span class="mx-u-badge" id="mx_cmp_lbl" style="color:#62d478">GLUE</span>
+              </div>
+              <div class="mini-sel" id="mx_cmp_sel" style="margin:0">
+                <button class="pill" data-p="off" onclick="setCompPreset('off')" title="Compresseur désactivé">Off</button>
+                <button class="pill on" data-p="glue" onclick="setCompPreset('glue')" title="Compression douce pour souder le mix">Glue</button>
+                <button class="pill" data-p="punch" onclick="setCompPreset('punch')" title="Laisse passer l'attaque du kick">Punch</button>
+                <button class="pill" data-p="french" onclick="setCompPreset('french')" title="Compression musclée façon French Touch">French</button>
+                <button class="pill" data-p="limiter" onclick="setCompPreset('limiter')" title="Mur anti-saturation à haut niveau">Limiter</button>
+              </div>
+              <div class="mx-comp-meter">
+                <div class="vu-box" title="VU-mètre analogique de Gain Reduction (dB)">
+                  <svg class="vu-svg" viewBox="0 0 120 50">
+                    <path d="M 14 40 A 52 52 0 0 1 106 40" fill="none" stroke="#3a2f1d" stroke-width="1.6"/>
+                    <path d="M 74 16 A 52 52 0 0 1 106 40" fill="none" stroke="#c8281c" stroke-width="2.6"/>
+                    <text x="14" y="34" font-size="6.5" font-weight="900" fill="#2c2416" font-family="ui-monospace,monospace">0</text>
+                    <text x="36" y="18" font-size="6" font-weight="800" fill="#2c2416" font-family="ui-monospace,monospace">4</text>
+                    <text x="58" y="13" font-size="6" font-weight="800" fill="#2c2416" font-family="ui-monospace,monospace">8</text>
+                    <text x="80" y="19" font-size="6" font-weight="900" fill="#b82016" font-family="ui-monospace,monospace">12</text>
+                    <text x="97" y="34" font-size="6" font-weight="900" fill="#b82016" font-family="ui-monospace,monospace">18</text>
+                    <text x="60" y="35" text-anchor="middle" font-size="5.5" font-weight="900" fill="#4e4028" letter-spacing="1">GR dB</text>
+                    <g id="grNeedle" transform="rotate(-42 60 54)">
+                      <line x1="60" y1="54" x2="60" y2="11" stroke="#181410" stroke-width="1.6" stroke-linecap="round"/>
+                    </g>
+                    <circle cx="60" cy="49" r="4" fill="#1d1a16"/>
+                  </svg>
+                </div>
+                <div class="gr-wrap" title="Gain Reduction : réduction de niveau en temps réel">
+                  <span class="gr-lbl">GR</span>
+                  <div class="gr-bar"><div class="gr-fill" id="grFill"></div></div>
+                  <span class="gr-val" id="grVal">0.0 dB</span>
+                </div>
+              </div>
+              <div class="mx-knobs">
+                <div class="mxk-cell" title="Seuil de déclenchement (double-clic : -14 dB)">
+                  <div class="mxk-lbl">THRESH</div>
+                  <div class="mxk" data-mx="compThresh" data-min="-36" data-max="0" data-step="1" data-def="-14"><div class="mxk-cap"></div></div>
+                  <div class="mxk-val" id="mx_v_cth">-14 dB</div>
+                </div>
+                <div class="mxk-cell" title="Ratio de compression (double-clic : 2.5:1)">
+                  <div class="mxk-lbl">RATIO</div>
+                  <div class="mxk c-gold" data-mx="compRatio" data-min="1" data-max="20" data-step="0.5" data-def="2.5"><div class="mxk-cap"></div></div>
+                  <div class="mxk-val" id="mx_v_crat">2.5:1</div>
+                </div>
+                <div class="mxk-cell" title="Temps d'attaque (double-clic : 25 ms)">
+                  <div class="mxk-lbl">ATTACK</div>
+                  <div class="mxk c-red" data-mx="compAtk" data-min="1" data-max="80" data-step="1" data-def="25"><div class="mxk-cap"></div></div>
+                  <div class="mxk-val" id="mx_v_catk">25 ms</div>
+                </div>
+                <div class="mxk-cell" title="Temps de relâchement (double-clic : 160 ms)">
+                  <div class="mxk-lbl">RELEASE</div>
+                  <div class="mxk c-green" data-mx="compRel" data-min="40" data-max="500" data-step="5" data-def="160"><div class="mxk-cap"></div></div>
+                  <div class="mxk-val" id="mx_v_crel">160 ms</div>
+                </div>
+                <div class="mxk-cell" title="Makeup Gain post-compression (double-clic : +2 dB)">
+                  <div class="mxk-lbl">MAKEUP</div>
+                  <div class="mxk c-blue" data-mx="compMakeup" data-min="0" data-max="12" data-step="0.5" data-def="2"><div class="mxk-cap"></div></div>
+                  <div class="mxk-val" id="mx_v_cmk">+2 dB</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ÉTAGE 3 : SIDECHAIN KICK -->
+            <div class="mx-u sc">
+              <div class="mx-u-hd">
+                <div class="mx-u-title">💥 SIDECHAIN KICK · FRENCH TOUCH <span class="sc-led" id="scLed"></span></div>
+                <span class="mx-u-badge" id="mx_sc_lbl" style="color:#7db9ff">OFF</span>
+              </div>
+              <div class="mx-u-row">
+                <div style="flex:1;min-width:165px;display:flex;flex-direction:column;gap:5px">
+                  <div class="mini-sel" id="mx_sc_sel" style="margin:0">
+                    <button class="pill on" data-v="0" onclick="setScPreset(0)">Off</button>
+                    <button class="pill" data-v="35" onclick="setScPreset(35)">Subtil</button>
+                    <button class="pill" data-v="70" onclick="setScPreset(70)">French</button>
+                    <button class="pill" data-v="95" onclick="setScPreset(95)">Max</button>
+                  </div>
+                  <div class="mx-sends">
+                    <button class="snd-btn rev on" id="mx_sc_synth" onclick="togScTarget('scSynth')">SYNTHÉ</button>
+                    <button class="snd-btn rev on" id="mx_sc_tb" onclick="togScTarget('scTb')">ACID-303</button>
+                  </div>
+                </div>
+                <div class="mx-knobs" style="gap:12px">
+                  <div class="mxk-cell" title="Profondeur du pompage Kick (double-clic : 0%)">
+                    <div class="mxk-lbl">DEPTH</div>
+                    <div class="mxk c-cyan" data-mx="scDepth" data-min="0" data-max="100" data-step="1" data-def="0"><div class="mxk-cap"></div></div>
+                    <div class="mxk-val" id="mx_v_scd">0%</div>
+                  </div>
+                  <div class="mxk-cell" title="Relâchement du pompage (double-clic : 160 ms)">
+                    <div class="mxk-lbl">RELEASE</div>
+                    <div class="mxk c-cyan" data-mx="scRel" data-min="60" data-max="450" data-step="5" data-def="160"><div class="mxk-cap"></div></div>
+                    <div class="mxk-val" id="mx_v_scr">160 ms</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="mix-grid">
-        <!-- Tranche 1 : Synthé Live -->
-        <div class="strip">
-          <div class="strip-hd">🎹 Synthé Live<br><small style="color:var(--mut);font-size:.6rem">Stylo / Mini-D / Jun / Mk3 / Pro-1</small></div>
-          <div class="knob-line"><label><span>Volume</span><span id="mx_v_synth">80%</span></label><input type="range" id="mx_r_synth" min="0" max="100" value="80" oninput="setMixVol('synth',+this.value)"></div>
-          <div class="knob-line">
-            <label><span>Octave</span><span id="mx_v_oct">0</span></label>
-            <div class="mini-sel" style="margin:0">
-              <button class="pill" onclick="stepOct(-1)">OCT -</button>
-              <button class="pill" onclick="setOct(0)">0</button>
-              <button class="pill" onclick="stepOct(1)">OCT +</button>
-            </div>
-          </div>
-          <div class="strip-sends">
-            <button class="snd-btn drv" id="mx_d_synth" onclick="togMixSend('synth','drive')">🔥 Drive</button>
-            <button class="snd-btn rev on" id="mx_r_s_synth" onclick="togMixSend('synth','reverb')">🌊 Reverb</button>
-          </div>
-          <button class="snd-btn mute" id="mx_m_synth" onclick="togMixMute('synth')">MUTE</button>
-        </div>
-
-        <!-- Tranche 2 : TB-303 -->
-        <div class="strip">
-          <div class="strip-hd">🎛️ Acid-303<br><small style="color:var(--mut);font-size:.6rem">Bass Line Acid</small></div>
-          <div class="knob-line"><label><span>Volume</span><span id="mx_v_tb">75%</span></label><input type="range" id="mx_r_tb" min="0" max="100" value="75" oninput="setMixVol('tb',+this.value)"></div>
-          <div class="strip-sends">
-            <button class="snd-btn drv on" id="mx_d_tb" onclick="togMixSend('tb','drive')">🔥 Drive</button>
-            <button class="snd-btn rev" id="mx_r_s_tb" onclick="togMixSend('tb','reverb')">🌊 Reverb</button>
-          </div>
-          <button class="snd-btn mute" id="mx_m_tb" onclick="togMixMute('tb')">MUTE</button>
-        </div>
-
-        <!-- Tranche 3 : TR-808 / 909 -->
-        <div class="strip">
-          <div class="strip-hd">🥁 Beat-808 / 909<br><small style="color:var(--mut);font-size:.6rem">Rhythm Composer</small></div>
-          <div class="knob-line"><label><span>Volume</span><span id="mx_v_tr">85%</span></label><input type="range" id="mx_r_tr" min="0" max="100" value="85" oninput="setMixVol('tr',+this.value)"></div>
-          <div class="strip-sends">
-            <button class="snd-btn drv" id="mx_d_tr" onclick="togMixSend('tr','drive')">🔥 Drive</button>
-            <button class="snd-btn rev" id="mx_r_s_tr" onclick="togMixSend('tr','reverb')">🌊 Reverb</button>
-          </div>
-          <button class="snd-btn mute" id="mx_m_tr" onclick="togMixMute('tr')">MUTE</button>
-        </div>
-
-        <!-- Tranche 4 : Master FX -->
-        <div class="strip" style="border-color:var(--gold)">
-          <div class="strip-hd">⚡ Master &amp; FX 70s</div>
-          <div class="osc-hdr" style="margin-bottom:2px"><span>SATURATION</span><span id="mx_drv_lbl">Disto</span></div>
-          <div class="mini-sel" id="mx_drv_sel">
-            <button class="pill" data-m="off" onclick="setMasterDriveMode('off')">Off</button>
-            <button class="pill" data-m="crunch" onclick="setMasterDriveMode('crunch')">Crunch</button>
-            <button class="pill on" data-m="disto" onclick="setMasterDriveMode('disto')">Disto</button>
-            <button class="pill" data-m="fuzz" onclick="setMasterDriveMode('fuzz')">Fuzz</button>
-          </div>
-          <div class="knob-line"><label><span>Drive</span><span id="mx_v_drv">55%</span></label><input type="range" id="mx_r_drv" min="0" max="100" value="55" oninput="setMasterFxParam('drive',+this.value,'mx_v_drv','%')"></div>
-          <div class="knob-line"><label><span>Reverb Level</span><span id="mx_v_rev">35%</span></label><input type="range" id="mx_r_rev" min="0" max="100" value="35" oninput="setMasterFxParam('reverb',+this.value,'mx_v_rev','%')"></div>
-          <div class="knob-line"><label><span>Master Vol</span><span id="mx_v_mst">85%</span></label><input type="range" id="mx_r_mst" min="0" max="100" value="85" oninput="setMasterFxParam('master',+this.value,'mx_v_mst','%')"></div>
-        </div>
-      </div>
-
-      <!-- Dynamique Master : Bus Compressor + Sidechain Kick (French Touch) -->
-      <div class="comp-row">
-        <div class="strip" style="border-color:#4b5060">
-          <div class="strip-hd" style="display:flex;justify-content:space-between;align-items:center;text-align:left">
-            <span>🎚️ Master Bus Compressor</span>
-            <span id="mx_cmp_lbl" style="font-size:.64rem;color:#62d478;letter-spacing:.04em">GLUE</span>
-          </div>
-          <div class="mini-sel" id="mx_cmp_sel" style="margin:0">
-            <button class="pill" data-p="off" onclick="setCompPreset('off')" title="Compresseur désactivé (transparent)">Off</button>
-            <button class="pill on" data-p="glue" onclick="setCompPreset('glue')" title="Compression douce pour souder le mix ensemble">Glue</button>
-            <button class="pill" data-p="punch" onclick="setCompPreset('punch')" title="Laisse passer l'attaque du kick pour un son qui claque">Punch</button>
-            <button class="pill" data-p="french" onclick="setCompPreset('french')" title="Compression musclée façon French Touch / Electro">French</button>
-            <button class="pill" data-p="limiter" onclick="setCompPreset('limiter')" title="Mur anti-saturation à haut niveau">Limiter</button>
-          </div>
-          <div class="gr-wrap" title="Gain Reduction : indique en temps réel de combien de dB le compresseur écrase les pics">
-            <span class="gr-lbl">GR (Réduction)</span>
-            <div class="gr-bar"><div class="gr-fill" id="grFill"></div></div>
-            <span class="gr-val" id="grVal">0.0 dB</span>
-          </div>
-          <div class="comp-params">
-            <div class="knob-line" title="Seuil à partir duquel le compresseur se déclenche (plus c'est bas, plus il compresse)">
-              <label><span>Threshold</span><span id="mx_v_cth">-14 dB</span></label>
-              <input type="range" id="mx_r_cth" min="-36" max="0" step="1" value="-14" oninput="setCompParam('compThresh',+this.value)">
-            </div>
-            <div class="knob-line" title="Force d'écrasement au-dessus du seuil (2:1 doux, 4:1 punchy, 12+:1 limiteur)">
-              <label><span>Ratio</span><span id="mx_v_crat">2.5:1</span></label>
-              <input type="range" id="mx_r_crat" min="1" max="20" step="0.5" value="2.5" oninput="setCompParam('compRatio',+this.value)">
-            </div>
-            <div class="knob-line" title="Vitesse de réaction : lente (20-40 ms) laisse claquer le kick, rapide (1-5 ms) dompte les pics">
-              <label><span>Attack</span><span id="mx_v_catk">25 ms</span></label>
-              <input type="range" id="mx_r_catk" min="1" max="80" step="1" value="25" oninput="setCompParam('compAtk',+this.value)">
-            </div>
-            <div class="knob-line" title="Temps de relâchement après un pic : 100-200 ms suit le groove du morceau">
-              <label><span>Release</span><span id="mx_v_crel">160 ms</span></label>
-              <input type="range" id="mx_r_crel" min="40" max="500" step="5" value="160" oninput="setCompParam('compRel',+this.value)">
-            </div>
-            <div class="knob-line" title="Remonte le volume global après compression (protégé par un limiteur anti-clip)">
-              <label><span>Makeup Gain</span><span id="mx_v_cmk">+2 dB</span></label>
-              <input type="range" id="mx_r_cmk" min="0" max="12" step="0.5" value="2" oninput="setCompParam('compMakeup',+this.value)">
-            </div>
-          </div>
-        </div>
-
-        <div class="strip" style="border-color:#355675">
-          <div class="strip-hd" style="display:flex;justify-content:space-between;align-items:center;text-align:left">
-            <span>💥 Sidechain Kick<span class="sc-led" id="scLed"></span></span>
-            <span id="mx_sc_lbl" style="font-size:.64rem;color:#7db9ff;letter-spacing:.04em">OFF</span>
-          </div>
-          <div class="mini-sel" id="mx_sc_sel" style="margin:0">
-            <button class="pill on" data-v="0" onclick="setScPreset(0)">Off</button>
-            <button class="pill" data-v="35" onclick="setScPreset(35)">Subtil</button>
-            <button class="pill" data-v="70" onclick="setScPreset(70)">French</button>
-            <button class="pill" data-v="95" onclick="setScPreset(95)">Max</button>
-          </div>
-          <div class="strip-sends">
-            <button class="snd-btn rev on" id="mx_sc_synth" onclick="togScTarget('scSynth')">🎹 Synthé</button>
-            <button class="snd-btn rev on" id="mx_sc_tb" onclick="togScTarget('scTb')">🎛️ Acid-303</button>
-          </div>
-          <div class="knob-line" title="Profondeur du pompage déclenché par chaque coup de grosse caisse (BD) de la TR-808/909">
-            <label><span>Pump Depth</span><span id="mx_v_scd">0%</span></label>
-            <input type="range" id="mx_r_scd" min="0" max="100" value="0" oninput="setScParam('scDepth',+this.value)">
-          </div>
-          <div class="knob-line" title="Vitesse à laquelle le synthé / la 303 remonte après le coup de kick">
-            <label><span>SC Release</span><span id="mx_v_scr">160 ms</span></label>
-            <input type="range" id="mx_r_scr" min="60" max="450" step="5" value="160" oninput="setScParam('scRel',+this.value)">
-          </div>
-          <div style="font-size:.62rem;color:var(--mut);line-height:1.3">Écoute le <b>Kick (BD)</b> de la TR-808/909 pour faire « pomper » le synthé et/ou la 303 façon French Touch.</div>
-        </div>
-      </div>
+      <div class="mx-wood"></div>
     </div>
   </div>
 
-  <!-- BANDEAU REBIRTH : BANQUES PATTERNS A-H + MODE SONG (TR + TB-303) -->
+  <!-- BANDEAU REBIRTH : BANQUES PATTERNS TR & 303 INDÉPENDANTES (A–H + BREAK) + MODE SONG -->
   <div class="song-bar" id="songBar">
     <div class="song-top">
-      <span class="song-lbl">🎛️ Patterns &amp; Song</span>
-      <div class="banks" id="bankBtns"></div>
+      <span class="song-lbl">PATTERNS &amp; SONG</span>
+      <div class="song-lanes">
+        <div class="song-lane">
+          <span class="lane-tag tr">TR</span>
+          <div class="banks" id="trBankBtns"></div>
+          <button class="dup-mini" id="btnDupTr" onclick="startCopyBank('tr')" title="Dupliquer le pattern TR actif dans une autre lettre A–H">Dup</button>
+        </div>
+        <div class="song-lane">
+          <span class="lane-tag tb">303</span>
+          <div class="banks" id="tbBankBtns"></div>
+          <button class="dup-mini" id="btnDupTb" onclick="startCopyBank('tb')" title="Dupliquer le pattern 303 actif dans une autre lettre A–H">Dup</button>
+        </div>
+      </div>
       <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">
-        <button class="preset-btn" id="btnModeSong" onclick="setPlayMode(playMode==='song' ? 'pattern' : 'song')" title="Enchaîne les mesures du morceau (re-cliquer ou cliquer A–H pour revenir en mode Pattern)">Song</button>
+        <button class="preset-btn" id="btnModeSong" onclick="setPlayMode(playMode==='song' ? 'pattern' : 'song')" title="Enchaîne les mesures TR/303 du morceau">Song</button>
         <button class="preset-btn" id="btnMasterPlay" onclick="toggleMasterPlay()">▶ Play All</button>
         <button class="bar-fold" id="btnFoldSong" onclick="toggleBarFold('songBar','btnFoldSong')" title="Réduire / déplier l'édition Patterns &amp; Song">▾</button>
       </div>
@@ -3744,10 +4109,9 @@
     <div class="song-edit-row coll-extra">
       <span id="bankSavedLbl" style="font-size:.64rem;color:#62d478;font-weight:700">✓ Auto-sauvé</span>
       <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">
-        <button class="preset-btn" id="btnCopyPaste" onclick="startCopyBank()" title="Copier la banque active dans une autre banque A–H">📋 Dupliquer</button>
-        <button class="preset-btn" id="btnAddBar" onclick="addBarToSong()" title="Ajouter la banque active à la fin du morceau">+ Mesure A</button>
+        <button class="preset-btn" id="btnAddBar" onclick="addBarToSong()" title="Ajouter le couple TR / 303 actif à la fin du morceau">+ Mesure A / A</button>
         <button class="preset-btn" onclick="doubleSong()" title="Doubler la séquence du morceau">×2</button>
-        <button class="preset-btn" onclick="clearSong()" title="Réinitialiser le morceau sur la banque active">🗑 Song</button>
+        <button class="preset-btn" onclick="clearSong()" title="Réinitialiser le morceau sur le couple TR / 303 actif">Reset Song</button>
       </div>
     </div>
     <div class="song-hint coll-extra" id="copyBanner">
@@ -3756,11 +4120,11 @@
     </div>
     <div class="song-chain coll-extra" id="songChain"></div>
     <div class="mem-row coll-extra">
-      <span class="mem-lbl">💾 Mémoire navigateur</span>
+      <span class="mem-lbl">Mémoire navigateur</span>
       <select class="mem-sel" id="memSel" title="Sessions complètes enregistrées dans ce navigateur"></select>
-      <button class="preset-btn" onclick="saveBrowserSession()" title="Enregistrer tout le studio (TR + TB-303, Song, synthés, mixer) dans le navigateur">💾 Sauver</button>
-      <button class="preset-btn" onclick="loadBrowserSession()" title="Charger la session sélectionnée depuis le navigateur">📂 Charger</button>
-      <button class="preset-btn" onclick="deleteBrowserSession()" title="Supprimer la session sélectionnée">🗑</button>
+      <button class="preset-btn" onclick="saveBrowserSession()" title="Enregistrer tout le studio (TR + TB-303, Song, synthés, mixer) dans le navigateur">Sauver</button>
+      <button class="preset-btn" onclick="loadBrowserSession()" title="Charger la session sélectionnée depuis le navigateur">Charger</button>
+      <button class="preset-btn" onclick="deleteBrowserSession()" title="Supprimer la session sélectionnée">Suppr</button>
       <button class="preset-btn" onclick="exportSessionJson()" title="Export fichier JSON (sauvegarde externe)">⬇ JSON</button>
       <button class="preset-btn" onclick="document.getElementById('impJsonFile').click()" title="Import fichier JSON">⬆</button>
       <input type="file" id="impJsonFile" accept=".json,application/json" style="display:none" onchange="importSessionJson(this)">
@@ -3819,8 +4183,10 @@
       <div class="arp-grp" id="arpDiv">
         <small>Rythme</small>
         <button class="pill" data-v="4" onclick="setArpMod('div','4')">1/4</button>
+        <button class="pill" data-v="316" onclick="setArpMod('div','316')" title="Croches pointées calées sur la mesure (pas 1, 4, 7, 10, 13)">3/16</button>
         <button class="pill" data-v="8" onclick="setArpMod('div','8')">1/8</button>
         <button class="pill" data-v="8t" onclick="setArpMod('div','8t')">1/8T</button>
+        <button class="pill" data-v="332" onclick="setArpMod('div','332')" title="Doubles-croches pointées calées sur la mesure (tous les 1,5 pas)">3/32</button>
         <button class="pill on" data-v="16" onclick="setArpMod('div','16')">1/16</button>
         <button class="pill" data-v="32" onclick="setArpMod('div','32')">1/32</button>
       </div>
@@ -3835,7 +4201,7 @@
   <!-- CLAVIER STYLOPHONE 20 TOUCHES (masqué par défaut · activable via le picto clavier en haut · AZERTY toujours actif) -->
   <div class="kbd-box kbd-hidden" id="kbdBox">
     <div class="kbd-title">
-      <span>Clavier Stylo-S3 · Moteur : <b id="engLbl" style="color:var(--gold2)">ODYSSEY MK3</b> · AZERTY : <code>&lt; w x c v b n , ; : !</code> + dièses <code>q d f h j k m ù</code></span>
+      <span>Clavier Stylo-S3 · Moteur : <b id="engLbl" style="color:var(--gold2)">STYLO-S3</b> · AZERTY : <code>&lt; w x c v b n , ; : !</code> + dièses <code>q d f h j k m ù</code></span>
       <span id="lastNote" style="color:var(--gold2);font-weight:700">—</span>
     </div>
     <svg id="kbdSvg" class="kbd-svg" viewBox="8 8 141 44" xmlns="http://www.w3.org/2000/svg">
@@ -3876,7 +4242,10 @@
 
 <script>
 // --- État global ---
-let st = { octave:0, wave:0, vibrato:25, reverb:30, driveMode:"off", drive:50, ledMode:"blink", bpm:120, trPlay:0, webAudio:false, engine:"odyssey" };
+let st = { octave:0, wave:0, vibrato:25, reverb:30, driveMode:"off", drive:50, ledMode:"blink", bpm:120, trPlay:0, webAudio:false, engine:"stylo" };
+let activeTab = 'stylo';
+const OWNER_SESSION_KEY = 'stylo_owner_last_session_v1';
+let _ownerSessionRestored = false, _ownerSaveTimer = null, _applyingSession = false, _guestInteracted = false;
 // Déclarations WebAudio tout en haut (zéro Temporal Dead Zone avant sync*UI !)
 let ctx = null, voice = null, noiseBuf = null, pinkBuf = null, metal808Buf = null;
 let pulseWave25 = null, pulseWaveNarrow = null, tbSquareWave = null;
@@ -3951,30 +4320,89 @@ function onEspControlLost(msg){
 }
 const _apiPending = {};
 let _apiTimer = null, _apiInFlight = false, _apiWatchdog = null;
+// File FIFO temps réel avec coalescing sur glissando (zéro accumulation de latence !)
+const _noteQueue = [];
+let _noteInFlight = false;
+function apiNote(q){
+  if(!canControlEsp()) return;
+  if(q === 'noteOff=-1'){
+    // Relâchement complet : annule les glissandos en attente non envoyés et envoie noteOff=-1 tout de suite !
+    _noteQueue.length = 0;
+    _noteQueue.push(q);
+  } else if(q.indexOf('note=') === 0 && q.indexOf('&rel=') > 0 && _noteQueue.length > 0){
+    // Glissando rapide : remplace le glissando en attente par la toute dernière touche (garde le rel initial, sauf si retour sur la même touche !)
+    const last = _noteQueue[_noteQueue.length - 1];
+    if(last.indexOf('note=') === 0){
+      const relPos = last.indexOf('&rel=');
+      const keepRel = relPos > 0 ? last.slice(relPos) : q.slice(q.indexOf('&rel='));
+      const newNote = q.slice(0, q.indexOf('&rel='));
+      _noteQueue[_noteQueue.length - 1] = (newNote.slice(5) === keepRel.slice(5)) ? newNote : (newNote + keepRel);
+    } else {
+      _noteQueue.push(q);
+    }
+  } else {
+    _noteQueue.push(q);
+    while(_noteQueue.length > 6){
+      const dropIdx = _noteQueue.findIndex(item => item.indexOf('noteOff=') !== 0);
+      if(dropIdx >= 0) _noteQueue.splice(dropIdx, 1);
+      else break;
+    }
+  }
+  _flushNoteApi();
+}
+function _flushNoteApi(){
+  if(_noteInFlight || !_noteQueue.length) return;
+  if(!canControlEsp()){ _noteQueue.length = 0; return; }
+  const q = _noteQueue.shift();
+  _noteInFlight = true;
+  let settled = false, wd = null;
+  const done = ()=>{
+    if(wd){ clearTimeout(wd); wd = null; }
+    if(settled) return; settled = true;
+    _noteInFlight = false;
+    if(_noteQueue.length) _flushNoteApi();
+  };
+  wd = setTimeout(done, 1500);
+  fetch('/api/set', {
+    method:'POST',
+    headers:espHeaders({'Content-Type':'application/x-www-form-urlencoded'}),
+    body:q
+  }).then(r=>{
+    if(r.status === 403) onEspControlLost();
+  }).catch(()=>{}).then(done);
+}
 function api(q){
   if(!canControlEsp()) return;
   const eq = q.indexOf('=');
   const k = eq > 0 ? q.slice(0, eq) : q;
   _apiPending[k] = q;
   if(!_apiTimer) _apiTimer = setTimeout(_flushApi, 110);
+  scheduleOwnerSessionSave();
 }
 function _flushApi(){
   _apiTimer = null;
   if(!canControlEsp()){ Object.keys(_apiPending).forEach(k=>{ delete _apiPending[k]; }); return; }
   if(_apiInFlight){ _apiTimer = setTimeout(_flushApi, 110); return; }
-  const keys = Object.keys(_apiPending);
-  if(!keys.length) return;
-  const qs = keys.map(k=>_apiPending[k]).join('&');
+  const allKeys = Object.keys(_apiPending);
+  if(!allKeys.length) return;
+  // Découpe en paquets de 35 paramètres max en POST body (évite toute limite de longueur URL sur ESP32)
+  const keys = allKeys.slice(0, 35);
+  const body = keys.map(k=>_apiPending[k]).join('&');
   for(let i=0;i<keys.length;i++) delete _apiPending[keys[i]];
   _apiInFlight = true;
   const done = ()=>{
     if(_apiWatchdog){ clearTimeout(_apiWatchdog); _apiWatchdog = null; }
     if(!_apiInFlight) return;
     _apiInFlight = false;
-    if(canControlEsp() && Object.keys(_apiPending).length && !_apiTimer) _apiTimer = setTimeout(_flushApi, 100);
+    const rem = Object.keys(_apiPending).length;
+    if(canControlEsp() && rem && !_apiTimer) _apiTimer = setTimeout(_flushApi, rem >= 20 ? 30 : 100);
   };
   _apiWatchdog = setTimeout(done, 2000);
-  fetch("/api/set?"+qs,{method:"POST",headers:espHeaders()}).then(r=>{
+  fetch('/api/set', {
+    method:'POST',
+    headers:espHeaders({'Content-Type':'application/x-www-form-urlencoded'}),
+    body:body
+  }).then(r=>{
     if(r.status === 403) onEspControlLost('Contrôle repris par un autre appareil -> passage en Mode Invité WebAudio.');
   }).catch(()=>{}).then(done);
 }
@@ -4122,7 +4550,11 @@ function toggleWifiDrawer(){
 function showTab(id,el){
   document.querySelectorAll('.pane:not(#wifi)').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
-  document.getElementById(id).classList.add('active'); el.classList.add('active');
+  const pane = document.getElementById(id);
+  if(pane) pane.classList.add('active');
+  if(el) el.classList.add('active');
+  activeTab = id;
+  if(!_applyingSession && !espAuth.isOwner && espAuth.loaded) _guestInteracted = true;
   if(id==='stylo' || id==='moog' || id==='juno' || id==='odyssey' || id==='proone'){
     if(st.engine !== id){
       stopNote();
@@ -4134,6 +4566,7 @@ function showTab(id,el){
       if(id==='proone' && po.drone) playNote(poLastNoteIdx, true);
     }
   }
+  scheduleOwnerSessionSave();
   applyFsScale();
 }
 function setLed(m){
@@ -4259,10 +4692,86 @@ function togScTarget(k){
   syncMixerUI(); applyMixerAudio();
   api('mx_'+k+'='+(mixer[k]?1:0));
 }
+function makeMxTicksSvg(){
+  let s = '<svg viewBox="0 0 46 46">';
+  for(let i = 0; i <= 10; i++){
+    const a = (-135 + i * 27) * Math.PI / 180;
+    const r1 = (i % 5 === 0) ? 17.5 : 19, r2 = 22;
+    const x1 = (23 + r1 * Math.sin(a)).toFixed(1), y1 = (23 - r1 * Math.cos(a)).toFixed(1);
+    const x2 = (23 + r2 * Math.sin(a)).toFixed(1), y2 = (23 - r2 * Math.cos(a)).toFixed(1);
+    s += '<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+(i%5===0?'#d2d8e4':'#697184')+'" stroke-width="'+(i%5===0?'1.4':'1')+'"/>';
+  }
+  return s + '</svg>';
+}
+function pushMixerToEsp(){
+  ['synth','tb','tr'].forEach(ch=>{
+    const m = mixer[ch];
+    api('mx_'+ch+'_v='+m.vol);
+    api('mx_'+ch+'_m='+(m.mute?1:0));
+    api('mx_'+ch+'_drive='+(m.drive?1:0));
+    api('mx_'+ch+'_reverb='+(m.reverb?1:0));
+  });
+  api('mx_dm='+mixer.driveMode);
+  api('mx_drive='+mixer.drive);
+  api('mx_reverb='+mixer.reverb);
+  api('mx_master='+mixer.master);
+  api('mx_compOn='+(mixer.compOn?1:0));
+  api('mx_compThresh='+mixer.compThresh);
+  api('mx_compRatio='+mixer.compRatio);
+  api('mx_compAtk='+mixer.compAtk);
+  api('mx_compRel='+mixer.compRel);
+  api('mx_compMakeup='+mixer.compMakeup);
+  api('mx_scDepth='+mixer.scDepth);
+  api('mx_scRel='+mixer.scRel);
+  api('mx_scSynth='+(mixer.scSynth?1:0));
+  api('mx_scTb='+(mixer.scTb?1:0));
+}
+function applyMxKnobVal(k, v){
+  if(k === 'drive'){ setMasterFxParam('drive', v, 'mx_v_drv', '%'); syncMixerUI(); }
+  else if(k === 'reverb'){ setMasterFxParam('reverb', v, 'mx_v_rev', '%'); syncMixerUI(); }
+  else if(k === 'scDepth' || k === 'scRel') setScParam(k, v);
+  else setCompParam(k, v);
+}
+function initMixerKnobs(){
+  document.querySelectorAll('.mxk').forEach(el => {
+    el.insertAdjacentHTML('afterbegin', makeMxTicksSvg());
+    const k = el.dataset.mx;
+    const min = +el.dataset.min, max = +el.dataset.max, step = +(el.dataset.step || 1);
+    const defVal = +el.dataset.def;
+    let drag = false, sy = 0, sv = 0;
+    const clampStep = val => {
+      const c = Math.max(min, Math.min(max, val));
+      return Math.round(c / step) * step;
+    };
+    el.addEventListener('pointerdown', e => {
+      e.preventDefault(); drag = true; sy = e.clientY; sv = mixer[k];
+      try{ el.setPointerCapture(e.pointerId); }catch(err){}
+    });
+    el.addEventListener('pointermove', e => {
+      if(!drag) return;
+      const nv = clampStep(sv + ((sy - e.clientY) / 115) * (max - min));
+      if(nv !== mixer[k]) applyMxKnobVal(k, nv);
+    });
+    const end = e => {
+      if(!drag) return; drag = false;
+      try{ el.releasePointerCapture(e.pointerId); }catch(err){}
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('wheel', e => {
+      e.preventDefault();
+      const nv = clampStep(mixer[k] + (e.deltaY < 0 ? step : -step));
+      if(nv !== mixer[k]) applyMxKnobVal(k, nv);
+    }, {passive:false});
+    const resetDef = () => applyMxKnobVal(k, defVal);
+    el.addEventListener('dblclick', resetDef);
+    bindTouchDoubleTap(el, resetDef);
+  });
+}
 function syncMixerUI(){
   ['synth','tb','tr'].forEach(ch=>{
     const m = mixer[ch];
-    document.getElementById('mx_r_'+ch).value = m.vol;
+    const rEl = document.getElementById('mx_r_'+ch); if(rEl) rEl.value = m.vol;
     document.getElementById('mx_v_'+ch).textContent = m.vol+'%';
     document.getElementById('mx_d_'+ch).classList.toggle('on', m.drive);
     document.getElementById('mx_r_s_'+ch).classList.toggle('on', m.reverb);
@@ -4271,9 +4780,10 @@ function syncMixerUI(){
   });
   document.getElementById('mx_drv_lbl').textContent = mixer.driveMode.charAt(0).toUpperCase()+mixer.driveMode.slice(1);
   document.querySelectorAll('#mx_drv_sel .pill').forEach(b=>b.classList.toggle('on', b.dataset.m===mixer.driveMode));
-  document.getElementById('mx_r_drv').value = mixer.drive; document.getElementById('mx_v_drv').textContent = mixer.drive+'%';
-  document.getElementById('mx_r_rev').value = mixer.reverb; document.getElementById('mx_v_rev').textContent = mixer.reverb+'%';
-  document.getElementById('mx_r_mst').value = mixer.master; document.getElementById('mx_v_mst').textContent = mixer.master+'%';
+  document.getElementById('mx_v_drv').textContent = mixer.drive+'%';
+  document.getElementById('mx_v_rev').textContent = mixer.reverb+'%';
+  const mstEl = document.getElementById('mx_r_mst'); if(mstEl) mstEl.value = mixer.master;
+  document.getElementById('mx_v_mst').textContent = mixer.master+'%';
   // Compresseur Master
   const cLbl = document.getElementById('mx_cmp_lbl');
   if(cLbl){
@@ -4281,15 +4791,10 @@ function syncMixerUI(){
     cLbl.style.color = mixer.compOn ? '#62d478' : '#8b92a0';
   }
   document.querySelectorAll('#mx_cmp_sel .pill').forEach(b=>b.classList.toggle('on', b.dataset.p===mixer.compPreset));
-  document.getElementById('mx_r_cth').value = mixer.compThresh;
   document.getElementById('mx_v_cth').textContent = mixer.compThresh + ' dB';
-  document.getElementById('mx_r_crat').value = mixer.compRatio;
   document.getElementById('mx_v_crat').textContent = mixer.compRatio + ':1';
-  document.getElementById('mx_r_catk').value = mixer.compAtk;
   document.getElementById('mx_v_catk').textContent = mixer.compAtk + ' ms';
-  document.getElementById('mx_r_crel').value = mixer.compRel;
   document.getElementById('mx_v_crel').textContent = mixer.compRel + ' ms';
-  document.getElementById('mx_r_cmk').value = mixer.compMakeup;
   document.getElementById('mx_v_cmk').textContent = (mixer.compMakeup > 0 ? '+' : '') + mixer.compMakeup + ' dB';
   // Sidechain Kick
   const scLbl = document.getElementById('mx_sc_lbl');
@@ -4300,10 +4805,19 @@ function syncMixerUI(){
   document.querySelectorAll('#mx_sc_sel .pill').forEach(b=>b.classList.toggle('on', +b.dataset.v===mixer.scDepth));
   document.getElementById('mx_sc_synth').classList.toggle('on', mixer.scSynth);
   document.getElementById('mx_sc_tb').classList.toggle('on', mixer.scTb);
-  document.getElementById('mx_r_scd').value = mixer.scDepth;
   document.getElementById('mx_v_scd').textContent = mixer.scDepth + '%';
-  document.getElementById('mx_r_scr').value = mixer.scRel;
   document.getElementById('mx_v_scr').textContent = mixer.scRel + ' ms';
+  // Rotation des potentiomètres rotatifs du rack 19"
+  document.querySelectorAll('.mxk').forEach(el => {
+    const k = el.dataset.mx;
+    const min = +el.dataset.min, max = +el.dataset.max;
+    const v = mixer[k];
+    if(v === undefined) return;
+    const norm = Math.max(0, Math.min(1, (v - min) / (max - min)));
+    const deg = -135 + norm * 270;
+    const cap = el.querySelector('.mxk-cap');
+    if(cap) cap.style.transform = 'rotate(' + deg.toFixed(1) + 'deg)';
+  });
 }
 
 // --- Construction des potentiomètres rotatifs authentiques Minimoog Model D ---
@@ -5007,6 +5521,7 @@ function setJunoKeyMode(m){
   juno.keyMode = m;
   stopNote();
   stopAllJunoPoly();
+  apiNote('noteOff=-1');
   syncJunoUI();
   api('j_km='+m);
 }
@@ -5598,7 +6113,9 @@ function poPwmDelaySec(hz, pwPct){
 function pushProOneToEsp(){
   Object.keys(po).forEach(k=>{
     const v = po[k];
-    api('p_' + k + '=' + (typeof v === 'boolean' ? (v ? 1 : 0) : v));
+    if(k === 'pitchWh') api('pitchBend=' + v);
+    else if(k === 'modWh') api('modWheel=' + v);
+    else api('p_' + k + '=' + (typeof v === 'boolean' ? (v ? 1 : 0) : v));
   });
 }
 function pkValToNorm(el, val){
@@ -5700,13 +6217,17 @@ function applyPoLiveParam(k){
     if(v.gB) smoothParam(v.gB.gain, (po.mixB / 100) * norm, 0.015);
     if(v.gN) smoothParam(v.gN.gain, (po.mixNoise / 100) * 0.55 * norm, 0.015);
   }
-  if(k === 'cut' || k === 'kybd'){
+  if(k === 'cut' || k === 'kybd' || k === 'fS' || k === 'envAmt'){
     const tc = safeCut(po.cut * Math.pow(v.baseHz / 220, po.kybd / 100));
     v.baseCut = tc;
-    if(now >= (v.fEnvEnd || 0)){
+    if(now >= (v.fEnvEnd || 0) && (v.gateHeld || po.drone)){
       const susCut = safeCut(tc + (po.envAmt / 100) * (po.fS / 100) * 7600);
       v.filters.forEach(fl=>smoothParam(fl.frequency, susCut, 0.015));
     }
+  }
+  if(k === 'aS' && v.vca && now >= (v.aEnvEnd || 0) && (v.gateHeld || po.drone)){
+    const floor = po.drone ? 0.85 : 0.0001;
+    smoothParam(v.vca.gain, Math.max(floor, po.aS / 100), 0.015);
   }
   if(k === 'res' && v.filters){
     const r = po.res / 100;
@@ -5774,7 +6295,7 @@ function setPoWheel(which, val){
   const k = (which === 'pitch') ? 'pitchWh' : 'modWh';
   po[k] = val;
   syncPoUI();
-  api('p_' + k + '=' + val);
+  api((which === 'pitch' ? 'pitchBend=' : 'modWheel=') + val);
   applyPoLiveParam(k);
 }
 function resetPoPitch(){
@@ -6077,21 +6598,46 @@ function applyMixerAudio(){
   }
   smoothParam(masterGain.gain, audioCurve(mixer.master), 0.02);
 }
-// VU-mètre de réduction de gain (GR) léger : actif uniquement quand l'onglet Mixer est affiché
-let _scLedTimer = null;
+// VU-mètre de réduction de gain (GR) léger : WebAudio OU télémétrie ESP32 (/api/state -> compGr + audioCpu)
+let _scLedTimer = null, _espCompGr = 0, _espCompGrSmooth = 0, _espAudioCpu = -1, _espMeterBusy = false, _espMeterTick = 0, _lastGrRed = -1;
+const _mxPaneEl = document.getElementById('mixer');
+const _grFillEl = document.getElementById('grFill');
+const _grValEl = document.getElementById('grVal');
+const _grNeedleEl = document.getElementById('grNeedle');
+function updateEspCpuBadge(cpu){
+  const el = document.getElementById('mxEspCpu');
+  if(!el || typeof cpu !== 'number' || !isFinite(cpu)) return;
+  _espAudioCpu = cpu;
+  el.style.display = 'inline-block';
+  el.textContent = 'ESP DSP ' + cpu.toFixed(0) + '%';
+  el.style.color = cpu >= 80 ? '#ff6f5c' : (cpu >= 60 ? '#f0c45a' : '#7de694');
+}
 setInterval(()=>{
-  if(document.hidden) return;
-  const mx = document.getElementById('mixer');
-  if(!mx || !mx.classList.contains('active')) return;
-  const fill = document.getElementById('grFill'), val = document.getElementById('grVal');
-  if(!fill || !val) return;
+  if(document.hidden || !_mxPaneEl || !_mxPaneEl.classList.contains('active') || !_grFillEl || !_grValEl) return;
+  // Sondage léger (~4 Hz) de l'ESP32 uniquement en mode contrôle ESP32 et quand l'onglet Mixer est affiché
+  if(canControlEsp() && !st.webAudio && (++_espMeterTick % 3 === 0) && !_espMeterBusy){
+    _espMeterBusy = true;
+    fetch('/api/state', {headers:espHeaders()}).then(r=>r.json()).then(d=>{
+      if(typeof d.compGr === 'number') _espCompGr = Math.max(0, d.compGr);
+      if(typeof d.audioCpu === 'number') updateEspCpuBadge(d.audioCpu);
+    }).catch(()=>{}).then(()=>{ _espMeterBusy = false; });
+  }
   let red = 0;
   if(ctx && masterComp && st.webAudio && mixer.compOn){
     red = Math.max(0, -(masterComp.reduction || 0));
+  } else if(!st.webAudio && mixer.compOn && canControlEsp()){
+    _espCompGrSmooth = _espCompGrSmooth * 0.55 + _espCompGr * 0.45;
+    red = _espCompGrSmooth;
   }
-  const pct = Math.min(100, (red / 18) * 100);
-  fill.style.width = pct.toFixed(1) + '%';
-  val.textContent = (red >= 0.05 ? ('-' + red.toFixed(1)) : '0.0') + ' dB';
+  if(Math.abs(red - _lastGrRed) < 0.05 && !(red < 0.05 && _lastGrRed >= 0.05)) return;
+  _lastGrRed = red;
+  const norm = Math.min(1, red / 18);
+  _grFillEl.style.transform = 'scaleX(' + norm.toFixed(3) + ')';
+  _grValEl.textContent = (red >= 0.05 ? ('-' + red.toFixed(1)) : '0.0') + ' dB';
+  if(_grNeedleEl){
+    const ang = -42 + norm * 84;
+    _grNeedleEl.setAttribute('transform', 'rotate(' + ang.toFixed(1) + ' 60 54)');
+  }
 }, 85);
 function updateMasterFx(){ applyMixerAudio(); }
 function toggleAudioRec(){
@@ -6946,6 +7492,7 @@ function playNote(idx, droneOnly, atTime){
       vca.gain.linearRampToValueAtTime(Math.max(floor, po.aS / 100), t + aA + aD);
       if(voice && voice.engine === 'proone'){
         voice.fEnvEnd = t + fA + fD;
+        voice.aEnvEnd = t + aA + aD;
         if(!isRepeatPulse) voice.gateHeld = true;
       }
       poSetGateLed(true);
@@ -7344,9 +7891,12 @@ function releaseVoiceObj(v, atTime){
   v.oscs.forEach(x=>{try{x.osc.stop(stopAt);}catch(e){}});
   try{v.lfo.stop(stopAt);}catch(e){}
   if(v.extraStops) v.extraStops.forEach(n=>{try{n.stop(stopAt);}catch(e){}});
-  // Garde jusqu'à 3 voix mourantes/pré-programmées (1 queue + 2 pas lookahead à 1/32) pour ne jamais couper une note future !
-  while(dyingVoices.length >= 3){
-    killVoiceNow(dyingVoices.shift());
+  // Garde jusqu'à 10 voix mourantes/pré-programmées et n'évince JAMAIS une voix planifiée dans le futur (lookahead arpège 1/32 !)
+  const curT = ctx.currentTime;
+  while(dyingVoices.length >= 10){
+    const evIdx = dyingVoices.findIndex(e => !e || e.startAt <= curT);
+    if(evIdx < 0) break;
+    killVoiceNow(dyingVoices.splice(evIdx, 1)[0]);
   }
   const entry = {v, startAt: v.startAt || 0, stopAt, timer:null};
   const killDelayMs = Math.max(40, Math.ceil((stopAt - ctx.currentTime)*1000) + 80);
@@ -7420,17 +7970,25 @@ function setTrModel(m){
   api('trModel='+m);
 }
 let _trSyncTimer = null;
-function pushTrToEsp(){
+let trBarMuted = false, tbBarMuted = false;
+function pushTrToEsp(immediate){
   if(!canControlEsp()) return;
-  if(_trSyncTimer) clearTimeout(_trSyncTimer);
-  _trSyncTimer = setTimeout(()=>{
+  scheduleOwnerSessionSave();
+  if(_trSyncTimer){ clearTimeout(_trSyncTimer); _trSyncTimer = null; }
+  const sendNow = ()=>{
     _trSyncTimer = null;
     if(!canControlEsp()) return;
-    const enc = TR_TRACKS.map(t=>(t.muted?0:t.level)+'.'+t.tone+'.'+t.decay+'.'+t.pat.map(v=>v||0).join('')+'.'+(t.alt?1:0)).join(';');
-    fetch('/api/tr?all='+encodeURIComponent(enc), {method:'POST',headers:espHeaders()}).then(r=>{
+    const enc = TR_TRACKS.map(t=>((trBarMuted || t.muted)?0:t.level)+'.'+t.tone+'.'+t.decay+'.'+t.pat.map(v=>v||0).join('')+'.'+(t.alt?1:0)+'.'+(t.extra!==undefined?t.extra:55)).join(';');
+    fetch('/api/tr', {
+      method:'POST',
+      headers:espHeaders({'Content-Type':'application/x-www-form-urlencoded'}),
+      body:'all='+encodeURIComponent(enc)
+    }).then(r=>{
       if(r.status === 403) onEspControlLost();
     }).catch(()=>{});
-  }, 110);
+  };
+  if(immediate) sendNow();
+  else _trSyncTimer = setTimeout(sendNow, 110);
 }
 function trigDrumWithEsp(ti){
   trigDrum(TR_TRACKS[ti]);
@@ -7466,6 +8024,7 @@ function makeTrTicksSvg(big){
 function bindTrKnob(el, min, max, defVal, getVal, onVal){
   let startY = 0, startV = 0;
   const clamp = v => Math.max(min, Math.min(max, Math.round(v)));
+  el.addEventListener('click', e=>{ e.stopPropagation(); });
   el.addEventListener('pointerdown', e=>{
     e.stopPropagation(); e.preventDefault();
     try{ el.setPointerCapture(e.pointerId); }catch(err){}
@@ -7747,9 +8306,10 @@ function toggleTrMini(){
 renderTrUI();
 
 let trTimer=null, trStep=0;
-function freeOnEnd(src, outNode){
+function freeOnEnd(src, outNode, onEnd){
   src.onended = ()=>{
     src.onended = null;
+    if(onEnd) try{ onEnd(); }catch(e){}
     try{ outNode.disconnect(); }catch(e){}
     try{ src.disconnect(); }catch(e){}
   };
@@ -7996,9 +8556,9 @@ function trigDrum(tr, when, isAcc){
     // Calibré A/B : OH 909 métallique & plus sec (0.11..0.35 s) pour éviter tout wash sur House 909 !
     if(tr.id === "CH" && activeOh){
       try{
-        activeOh.g.gain.cancelScheduledValues(now);
+        cancelFrom(activeOh.g.gain, now);
         activeOh.g.gain.setTargetAtTime(0.0001, now, 0.002);
-        activeOh.n.stop(now + 0.015);
+        activeOh.g.gain.setValueAtTime(0.0, now + 0.016);
       }catch(e){}
       activeOh = null;
     }
@@ -8011,7 +8571,9 @@ function trigDrum(tr, when, isAcc){
     g.gain.setValueAtTime(amp, now);
     g.gain.exponentialRampToValueAtTime(Math.max(0.008, amp * 0.03), now + dur);
     g.gain.linearRampToValueAtTime(0.0001, now + dur + 0.010);
-    n.connect(hp); hp.connect(pk); pk.connect(g); g.connect(out); freeOnEnd(n, g); n.start(now); n.stop(now + Math.max(0.09, dur + 0.02));
+    n.connect(hp); hp.connect(pk); pk.connect(g); g.connect(out);
+    freeOnEnd(n, g, tr.id === "OH" ? ()=>{ if(activeOh && activeOh.n === n) activeOh = null; } : null);
+    n.start(now); n.stop(now + Math.max(0.09, dur + 0.02));
     if(tr.id === "OH") activeOh = { n, g };
   }
 }
@@ -8066,7 +8628,9 @@ function makeTbTicksSvg(){
   return s + '</svg>';
 }
 function syncTbKnobs(){
-  setTbWave(tb.wave, true);
+  const vw = document.getElementById('vTbWav'); if(vw) vw.textContent = (tb.wave==='sawtooth'?'SAW':'SQR');
+  const sw = document.getElementById('tbWavSw');
+  if(sw){ sw.classList.toggle('is-saw', tb.wave==='sawtooth'); sw.classList.toggle('is-sqr', tb.wave==='square'); }
   const lblMap = {tune:'vTbTun', cutoff:'vTbCut', reso:'vTbRes', envMod:'vTbEnv', decay:'vTbDec', accent:'vTbAcc'};
   const sufMap = {tune:' st', cutoff:' Hz', reso:'%', envMod:'%', decay:' ms', accent:'%'};
   document.querySelectorAll('#tb303 .tk').forEach(el=>{
@@ -8182,17 +8746,24 @@ function setTbParam(k,v,lbl,suf){
   scheduleAutoSaveBank();
 }
 let _tbSyncTimer = null;
-function pushTbStepsToEsp(){
+function pushTbStepsToEsp(immediate){
   if(!canControlEsp()) return;
-  if(_tbSyncTimer) clearTimeout(_tbSyncTimer);
-  _tbSyncTimer = setTimeout(()=>{
+  scheduleOwnerSessionSave();
+  if(_tbSyncTimer){ clearTimeout(_tbSyncTimer); _tbSyncTimer = null; }
+  const sendNow = ()=>{
     _tbSyncTimer = null;
     if(!canControlEsp()) return;
-    const enc = tbSteps.map(s=>(s.n||0)+'.'+(s.o||0)+'.'+(s.a?1:0)+'.'+(s.s?1:0)).join(',');
-    fetch('/api/tb?s='+encodeURIComponent(enc), {method:'POST',headers:espHeaders()}).then(r=>{
+    const enc = tbSteps.map(s=>tbBarMuted ? '0.0.0.0' : ((s.n||0)+'.'+(s.o||0)+'.'+(s.a?1:0)+'.'+(s.s?1:0))).join(',');
+    fetch('/api/tb', {
+      method:'POST',
+      headers:espHeaders({'Content-Type':'application/x-www-form-urlencoded'}),
+      body:'s='+encodeURIComponent(enc)
+    }).then(r=>{
       if(r.status === 403) onEspControlLost();
     }).catch(()=>{});
-  }, 110);
+  };
+  if(immediate) sendNow();
+  else _tbSyncTimer = setTimeout(sendNow, 110);
 }
 function pushTbKnobsToEsp(){
   api('tbWave='+tb.wave);
@@ -8361,7 +8932,7 @@ function trigTbStep(stepObj, stepMs, when){
   const trOff = tbTransposeOn ? tbTransposeSt : 0;
   const midi = 36 + (stepObj.n - 1) + stepObj.o * 12 + tb.tune + trOff;
   const freq = 440 * Math.pow(2, (midi - 69) / 12);
-  applyTbOscWave(v.osc, tb.wave);
+  if(v._lastWave !== tb.wave){ applyTbOscWave(v.osc, tb.wave); v._lastWave = tb.wave; }
   v.osc.frequency.cancelScheduledValues(now);
   if(v.prevSlide){
     v.osc.frequency.setTargetAtTime(freq, now, 0.022); // Vrai slide 303 (~60 ms)
@@ -8400,9 +8971,9 @@ function trigTbStep(stepObj, stepMs, when){
   }
   v.prevSlide = !!stepObj.s;
 }
-function silenceTb(){
+function silenceTb(atTime){
   if(tbVoice && ctx){
-    const now = ctx.currentTime;
+    const now = (typeof atTime === 'number' && atTime > ctx.currentTime) ? atTime : ctx.currentTime;
     tbVoice.vca.gain.cancelScheduledValues(now);
     tbVoice.vca.gain.setTargetAtTime(0, now, 0.012);
     tbVoice.vca.gain.setValueAtTime(0, now + 0.10);
@@ -8410,139 +8981,253 @@ function silenceTb(){
   }
 }
 
-// --- BANQUES DE PATTERNS A–H + MODE SONG (Auto-save, Dupliquer 1 clic, Timeline interactive, Export/Import JSON) ---
+// --- BANQUES DE PATTERNS TR & 303 INDÉPENDANTES (A–H + BREAK) + MODE SONG v3 ---
 const BANK_IDS = ['A','B','C','D','E','F','G','H'];
-let activeBank = 'A', playMode = 'pattern', songBars = ['A','A','B','B'], songPos = 0, bankClipboard = null, bankClipSrc = '';
-let banks = {}, _autoSaveTimer = null;
-function snapshotCurrent(){
-  return {
-    trModel,
-    trPats: TR_TRACKS.map(t=>t.pat.slice()),
-    tbSteps: tbSteps.map(s=>Object.assign({},s)),
-    tb: Object.assign({}, tb)
-  };
+let activeTrBank = 'A', activeTbBank = 'A', playMode = 'pattern', songPos = 0;
+let songBars = [{tr:'A',tb:null},{tr:'A',tb:'A'},{tr:'B',tb:'A'},{tr:'B',tb:'B'}];
+let trBanks = {}, tbBanks = {};
+let bankClipboard = null, bankClipSrc = '', bankClipType = '';
+let _autoSaveTimer = null;
+
+function snapshotTr(){
+  return { trModel, trPats: TR_TRACKS.map(t=>t.pat.slice()) };
+}
+function snapshotTb(){
+  return { tbSteps: tbSteps.map(s=>Object.assign({},s)), tb: Object.assign({}, tb) };
+}
+function normBar(b){
+  if(typeof b === 'string') return { tr: b, tb: b };
+  if(b && typeof b === 'object') return { tr: b.tr || null, tb: b.tb || null };
+  return { tr: 'A', tb: 'A' };
+}
+function fmtBarPair(trId, tbId){
+  return (trId || '—') + ' / ' + (tbId || '—');
 }
 function showSavedBadge(txt){
   const el = document.getElementById('bankSavedLbl');
-  if(el) el.textContent = txt || ('✓ Banque ' + activeBank + ' sauvée');
+  if(el) el.textContent = txt || ('✓ TR:' + (activeTrBank || '—') + ' · 303:' + (activeTbBank || '—'));
 }
 function scheduleAutoSaveBank(){
   if(playMode === 'song' && (st.trPlay || tbPlay)) return;
   if(_autoSaveTimer) clearTimeout(_autoSaveTimer);
   _autoSaveTimer = setTimeout(()=>{
     _autoSaveTimer = null;
-    banks[activeBank] = snapshotCurrent();
+    if(activeTrBank) trBanks[activeTrBank] = snapshotTr();
+    if(activeTbBank) tbBanks[activeTbBank] = snapshotTb();
     persistRebirth();
-    showSavedBadge('✓ ' + activeBank + ' auto-sauvé');
+    showSavedBadge('✓ TR:' + (activeTrBank || '—') + ' · 303:' + (activeTbBank || '—') + ' sauvé');
     renderSongBar();
   }, 250);
 }
-function applyBank(id, keepLiveKnobs){
-  // En mode copie : cliquer sur une banque cible colle directement la copie dedans !
-  if(bankClipboard && !keepLiveKnobs){
-    banks[id] = JSON.parse(JSON.stringify(bankClipboard));
+function applyTrBank(id, keepLive, opts){
+  const deferUi = !!(opts && opts.deferUi);
+  const immediateEsp = !!(opts && opts.immediateEsp);
+  // Collage en mode Dupliquer TR (ou annulation propre si clic sur —)
+  if(bankClipboard && bankClipType === 'tr' && !keepLive){
+    if(!id){ cancelCopyBank(); return; }
+    trBanks[id] = JSON.parse(JSON.stringify(bankClipboard));
     const src = bankClipSrc;
-    bankClipboard = null; bankClipSrc = '';
+    bankClipboard = null; bankClipSrc = ''; bankClipType = '';
     persistRebirth();
-    activeBank = id;
-    const b = banks[id];
+    activeTrBank = id; trBarMuted = false;
+    const b = trBanks[id];
     if(b.trModel && b.trModel !== trModel) setTrModel(b.trModel);
-    if(b.trPats) TR_TRACKS.forEach((t,i)=>{ if(b.trPats[i]) t.pat = b.trPats[i].slice(); });
-    if(b.tbSteps) tbSteps = b.tbSteps.map(s=>Object.assign({},s));
-    if(b.tb){ Object.assign(tb, b.tb); syncTbKnobs(); pushTbKnobsToEsp(); }
-    renderTrUI(); renderTbSeq();
-    pushTrToEsp(); pushTbStepsToEsp();
-    showSavedBadge('✓ ' + src + ' → ' + id + ' copié !');
+    if(b.trPats) TR_TRACKS.forEach((t,i)=>{ t.pat = b.trPats[i] ? b.trPats[i].slice() : Array(16).fill(0); });
+    renderTrUI(); pushTrToEsp();
+    showSavedBadge('✓ TR ' + src + ' → ' + id + ' copié !');
     renderSongBar();
     return;
   }
-  // Auto-sauvegarde de la banque courante avant d'en changer (uniquement sur clic manuel)
-  if(!keepLiveKnobs && activeBank !== id){
-    banks[activeBank] = snapshotCurrent();
+  if(!keepLive && activeTrBank && activeTrBank !== id){
+    trBanks[activeTrBank] = snapshotTr();
     persistRebirth();
   }
-  activeBank = id;
-  if(banks[id]){
-    const b = banks[id];
-    if(b.trModel && b.trModel !== trModel) setTrModel(b.trModel);
-    if(b.trPats) TR_TRACKS.forEach((t,i)=>{ if(b.trPats[i]) t.pat = b.trPats[i].slice(); });
+  if(!id){
+    activeTrBank = null; trBarMuted = true;
+    pushTrToEsp(immediateEsp);
+    if(!keepLive) showSavedBadge('✓ TR en silence (break)');
+    if(!deferUi) renderSongBar();
+    return;
+  }
+  trBarMuted = false;
+  activeTrBank = id;
+  if(trBanks[id]){
+    const b = trBanks[id];
+    if(b.trModel && b.trModel !== trModel){
+      if(deferUi){ trModel = b.trModel; api('trModel=' + b.trModel); }
+      else setTrModel(b.trModel);
+    }
+    if(b.trPats) TR_TRACKS.forEach((t,i)=>{ t.pat = b.trPats[i] ? b.trPats[i].slice() : Array(16).fill(0); });
+    if(!deferUi) renderTrUI();
+    pushTrToEsp(immediateEsp);
+  } else if(!keepLive){
+    trBanks[id] = snapshotTr();
+    persistRebirth();
+  }
+  if(!keepLive) showSavedBadge('✓ TR:' + id + ' · 303:' + (activeTbBank || '—'));
+  if(!deferUi) renderSongBar();
+}
+function applyTbBank(id, keepLiveKnobs, opts){
+  const deferUi = !!(opts && opts.deferUi);
+  const immediateEsp = !!(opts && opts.immediateEsp);
+  const stepTime = opts ? opts.stepTime : undefined;
+  // Collage en mode Dupliquer 303 (ou annulation propre si clic sur —)
+  if(bankClipboard && bankClipType === 'tb' && !keepLiveKnobs){
+    if(!id){ cancelCopyBank(); return; }
+    tbBanks[id] = JSON.parse(JSON.stringify(bankClipboard));
+    const src = bankClipSrc;
+    bankClipboard = null; bankClipSrc = ''; bankClipType = '';
+    persistRebirth();
+    activeTbBank = id; tbBarMuted = false;
+    const b = tbBanks[id];
+    if(b.tbSteps) tbSteps = b.tbSteps.map(s=>Object.assign({},s));
+    if(b.tb){ Object.assign(tb, b.tb); syncTbKnobs(); pushTbKnobsToEsp(); }
+    renderTbSeq(); pushTbStepsToEsp();
+    showSavedBadge('✓ 303 ' + src + ' → ' + id + ' copié !');
+    renderSongBar();
+    return;
+  }
+  if(!keepLiveKnobs && activeTbBank && activeTbBank !== id){
+    tbBanks[activeTbBank] = snapshotTb();
+    persistRebirth();
+  }
+  if(!id){
+    activeTbBank = null; tbBarMuted = true;
+    silenceTb(stepTime); pushTbStepsToEsp(immediateEsp);
+    if(!keepLiveKnobs) showSavedBadge('✓ 303 en silence (break)');
+    if(!deferUi) renderSongBar();
+    return;
+  }
+  tbBarMuted = false;
+  activeTbBank = id;
+  if(tbBanks[id]){
+    const b = tbBanks[id];
     if(b.tbSteps) tbSteps = b.tbSteps.map(s=>Object.assign({},s));
     if(b.tb && !keepLiveKnobs){ Object.assign(tb, b.tb); syncTbKnobs(); pushTbKnobsToEsp(); }
-    renderTrUI(); renderTbSeq();
-    pushTrToEsp(); pushTbStepsToEsp();
+    if(!deferUi) renderTbSeq();
+    pushTbStepsToEsp(immediateEsp);
   } else if(!keepLiveKnobs){
-    // Nouvelle banque vide : initialise proprement avec un snapshot de l'état courant
-    banks[id] = snapshotCurrent();
+    tbBanks[id] = snapshotTb();
     persistRebirth();
   }
-  if(!keepLiveKnobs) showSavedBadge('✓ Banque ' + id);
-  renderSongBar();
+  if(!keepLiveKnobs) showSavedBadge('✓ TR:' + (activeTrBank || '—') + ' · 303:' + id);
+  if(!deferUi) renderSongBar();
+}
+function applySongBar(bar, keepLiveKnobs){
+  const nb = normBar(bar);
+  applyTrBank(nb.tr, keepLiveKnobs);
+  applyTbBank(nb.tb, keepLiveKnobs);
 }
 function persistRebirth(){
-  try{ localStorage.setItem('stylo_rebirth_v1', JSON.stringify({banks, songBars})); }catch(e){}
+  try{
+    localStorage.setItem('stylo_rebirth_v2', JSON.stringify({
+      version: 3, trBanks, tbBanks, songBars, activeTrBank, activeTbBank
+    }));
+  }catch(e){}
+  scheduleOwnerSessionSave();
+}
+function migrateLegacyBanks(saved){
+  const trB = {}, tbB = {};
+  if(saved.banks){
+    Object.keys(saved.banks).forEach(id=>{
+      const b = saved.banks[id]; if(!b) return;
+      trB[id] = { trModel: b.trModel || '808', trPats: b.trPats ? b.trPats.map(r=>r.slice()) : TR_TRACKS.map(t=>t.pat.slice()) };
+      tbB[id] = { tbSteps: b.tbSteps ? b.tbSteps.map(s=>Object.assign({},s)) : tbSteps.map(s=>Object.assign({},s)), tb: b.tb ? Object.assign({}, b.tb) : Object.assign({}, tb) };
+    });
+  }
+  const bars = (saved.songBars && saved.songBars.length) ? saved.songBars.map(normBar) : [{tr:'A',tb:'A'}];
+  return { trBanks: trB, tbBanks: tbB, songBars: bars };
 }
 function initRebirthBanks(){
   let restored = false;
   try{
-    const saved = JSON.parse(localStorage.getItem('stylo_rebirth_v1') || 'null');
-    if(saved && saved.banks){ banks = saved.banks; if(saved.songBars && saved.songBars.length) songBars = saved.songBars; restored = true; }
+    const v2 = JSON.parse(localStorage.getItem('stylo_rebirth_v2') || 'null');
+    if(v2 && v2.trBanks && v2.tbBanks){
+      trBanks = v2.trBanks; tbBanks = v2.tbBanks;
+      if(v2.songBars && v2.songBars.length) songBars = v2.songBars.map(normBar);
+      if(v2.activeTrBank !== undefined) activeTrBank = v2.activeTrBank;
+      if(v2.activeTbBank !== undefined) activeTbBank = v2.activeTbBank;
+      restored = true;
+    } else {
+      const v1 = JSON.parse(localStorage.getItem('stylo_rebirth_v1') || 'null');
+      if(v1 && v1.banks){
+        const m = migrateLegacyBanks(v1);
+        trBanks = m.trBanks; tbBanks = m.tbBanks; songBars = m.songBars;
+        restored = true;
+      }
+    }
   }catch(e){}
-  // Pré-remplit A (Acid House) et B (Da Funk + House 909) si vide pour tester le mode Song tout de suite !
-  if(!banks.A){
-    banks.A = snapshotCurrent();
-  }
-  if(!banks.B){
-    banks.B = {
-      trModel: '909',
-      trPats: TR_PRESETS.house.p.map(r=>r.slice()),
-      tbSteps: TB_PRESETS.dafunk.st.map(s=>Object.assign({},s)),
-      tb: Object.assign({}, tb, {wave:'sawtooth',cutoff:680,reso:72,envMod:84,decay:280,accent:85,drive:82})
-    };
-  }
-  // Restaure bien les grilles TR + TB-303 de la banque A sauvegardée au rechargement !
-  if(restored && banks[activeBank]){
-    const b = banks[activeBank];
-    if(b.trModel && b.trModel !== trModel) setTrModel(b.trModel);
-    if(b.trPats) TR_TRACKS.forEach((t,i)=>{ if(b.trPats[i]) t.pat = b.trPats[i].slice(); });
-    if(b.tbSteps) tbSteps = b.tbSteps.map(s=>Object.assign({},s));
-    if(b.tb){ Object.assign(tb, b.tb); syncTbKnobs(); pushTbKnobsToEsp(); }
-    renderTrUI(); renderTbSeq();
-    pushTrToEsp(); pushTbStepsToEsp();
+  if(!trBanks.A) trBanks.A = snapshotTr();
+  if(!trBanks.B) trBanks.B = { trModel: '909', trPats: TR_PRESETS.house.p.map(r=>r.slice()) };
+  if(!tbBanks.A) tbBanks.A = snapshotTb();
+  if(!tbBanks.B) tbBanks.B = {
+    tbSteps: TB_PRESETS.dafunk.st.map(s=>Object.assign({},s)),
+    tb: Object.assign({}, tb, {wave:'sawtooth',cutoff:680,reso:72,envMod:84,decay:280,accent:85,drive:82})
+  };
+  if(restored){
+    if(activeTrBank && trBanks[activeTrBank]){
+      trBarMuted = false;
+      const b = trBanks[activeTrBank];
+      if(b.trModel && b.trModel !== trModel) setTrModel(b.trModel);
+      if(b.trPats) TR_TRACKS.forEach((t,i)=>{ if(b.trPats[i]) t.pat = b.trPats[i].slice(); });
+      renderTrUI(); pushTrToEsp();
+    } else if(!activeTrBank){
+      trBarMuted = true;
+    }
+    if(activeTbBank && tbBanks[activeTbBank]){
+      tbBarMuted = false;
+      const b = tbBanks[activeTbBank];
+      if(b.tbSteps) tbSteps = b.tbSteps.map(s=>Object.assign({},s));
+      if(b.tb){ Object.assign(tb, b.tb); syncTbKnobs(); pushTbKnobsToEsp(); }
+      renderTbSeq(); pushTbStepsToEsp();
+    } else if(!activeTbBank){
+      tbBarMuted = true;
+    }
   }
   renderSongBar();
   renderMemSessions();
 }
 function saveCurrentBank(){
-  banks[activeBank] = snapshotCurrent();
+  if(activeTrBank) trBanks[activeTrBank] = snapshotTr();
+  if(activeTbBank) tbBanks[activeTbBank] = snapshotTb();
   persistRebirth();
-  showSavedBadge('✓ ' + activeBank + ' sauvé');
+  showSavedBadge('✓ TR:' + (activeTrBank || '—') + ' · 303:' + (activeTbBank || '—') + ' sauvé');
   renderSongBar();
 }
-function startCopyBank(){
-  if(bankClipboard){ cancelCopyBank(); return; }
-  banks[activeBank] = snapshotCurrent();
-  bankClipboard = JSON.parse(JSON.stringify(banks[activeBank]));
-  bankClipSrc = activeBank;
+function startCopyBank(which){
+  if(bankClipboard && bankClipType === which){ cancelCopyBank(); return; }
+  const srcId = (which === 'tr') ? activeTrBank : activeTbBank;
+  if(!srcId){ showSavedBadge('Sélectionne d\'abord un pattern A–H à dupliquer'); return; }
+  if(which === 'tr'){
+    trBanks[srcId] = snapshotTr();
+    bankClipboard = JSON.parse(JSON.stringify(trBanks[srcId]));
+  } else {
+    tbBanks[srcId] = snapshotTb();
+    bankClipboard = JSON.parse(JSON.stringify(tbBanks[srcId]));
+  }
+  bankClipSrc = srcId; bankClipType = which;
   renderSongBar();
 }
 function cancelCopyBank(){
-  bankClipboard = null; bankClipSrc = '';
+  bankClipboard = null; bankClipSrc = ''; bankClipType = '';
   renderSongBar();
 }
 function addBarToSong(){
-  banks[activeBank] = snapshotCurrent();
-  songBars.push(activeBank);
+  if(activeTrBank) trBanks[activeTrBank] = snapshotTr();
+  if(activeTbBank) tbBanks[activeTbBank] = snapshotTb();
+  songBars.push({ tr: activeTrBank, tb: activeTbBank });
   persistRebirth();
   renderSongBar();
 }
 function doubleSong(){
   if(songBars.length >= 32) return;
-  songBars = songBars.concat(songBars.slice()).slice(0, 32);
+  const copy = songBars.map(b=>({ tr: b.tr, tb: b.tb }));
+  songBars = songBars.concat(copy).slice(0, 32);
   persistRebirth();
   renderSongBar();
 }
 function clearSong(){
-  songBars = [activeBank];
+  songBars = [{ tr: activeTrBank, tb: activeTbBank }];
   songPos = 0;
   persistRebirth();
   renderSongBar();
@@ -8554,22 +9239,42 @@ function removeSongBar(idx){
   persistRebirth();
   renderSongBar();
 }
+function cycleSongBarPart(idx, which){
+  const bar = songBars[idx]; if(!bar) return;
+  const map = (which === 'tr') ? trBanks : tbBanks;
+  const opts = BANK_IDS.filter(id => !!map[id]);
+  opts.push(null);
+  const cur = bar[which] || null;
+  const pos = opts.indexOf(cur);
+  bar[which] = opts[(pos + 1) % opts.length];
+  if(playMode === 'song' && idx === songPos){
+    if(which === 'tr') applyTrBank(bar.tr, true);
+    else applyTbBank(bar.tb, true);
+  }
+  persistRebirth();
+  renderSongBar();
+}
 function jumpSongBar(idx){
   songPos = idx;
-  applyBank(songBars[idx], playMode==='song');
+  applySongBar(songBars[idx], playMode==='song');
   renderSongBar();
 }
 function buildFullSession(){
-  banks[activeBank] = snapshotCurrent();
+  if(activeTrBank) trBanks[activeTrBank] = snapshotTr();
+  if(activeTbBank) tbBanks[activeTbBank] = snapshotTb();
   return {
-    version: 2,
+    version: 3,
     savedAt: Date.now(),
+    activeTab: activeTab,
+    playMode: playMode,
     bpm: st.bpm,
     trShuffle, trAccent,
-    banks: JSON.parse(JSON.stringify(banks)),
-    songBars: songBars.slice(),
-    stylo: { engine: st.engine, octave: st.octave, wave: st.wave, vibrato: st.vibrato },
-    trKit: TR_TRACKS.map(t=>({ id:t.id, level:t.level, tone:t.tone, decay:t.decay })),
+    trBanks: JSON.parse(JSON.stringify(trBanks)),
+    tbBanks: JSON.parse(JSON.stringify(tbBanks)),
+    songBars: songBars.map(b=>({ tr: b.tr, tb: b.tb })),
+    activeTrBank, activeTbBank,
+    stylo: { engine: st.engine, octave: st.octave, wave: st.wave, vibrato: st.vibrato, ledMode: st.ledMode },
+    trKit: TR_TRACKS.map(t=>({ id:t.id, level:t.level, tone:t.tone, decay:t.decay, extra:(t.extra!==undefined?t.extra:55), alt:!!t.alt, muted:!!t.muted })),
     moog: Object.assign({}, moog),
     juno: Object.assign({}, juno),
     odyssey: Object.assign({}, arp),
@@ -8579,68 +9284,141 @@ function buildFullSession(){
     tbTranspose: { on: tbTransposeOn, st: tbTransposeSt }
   };
 }
+function saveOwnerSessionNow(){
+  if(_applyingSession || !canControlEsp()) return;
+  try{ localStorage.setItem(OWNER_SESSION_KEY, JSON.stringify(buildFullSession())); }catch(e){}
+}
+function scheduleOwnerSessionSave(){
+  if(_applyingSession || !canControlEsp()) return;
+  if(_ownerSaveTimer) clearTimeout(_ownerSaveTimer);
+  _ownerSaveTimer = setTimeout(()=>{
+    _ownerSaveTimer = null;
+    saveOwnerSessionNow();
+  }, 650);
+}
+function restoreOwnerSessionIfAvailable(){
+  try{
+    const raw = localStorage.getItem(OWNER_SESSION_KEY);
+    if(!raw) return false;
+    const saved = JSON.parse(raw);
+    if(!saved || (!saved.trBanks && !saved.banks)) return false;
+    return applyFullSession(saved, '✓ Session précédente restaurée');
+  }catch(e){
+    return false;
+  }
+}
+function pushAllStudioToEsp(){
+  if(!canControlEsp()) return;
+  api('engine=' + st.engine);
+  api('ledMode=' + st.ledMode);
+  api('octave=' + st.octave);
+  api('wave=' + st.wave);
+  api('vibrato=' + st.vibrato);
+  api('bpm=' + st.bpm);
+  api('trModel=' + trModel);
+  api('trShuffle=' + trShuffle);
+  api('trAccent=' + trAccent);
+  if(st.engine === 'odyssey') pushArpToEsp();
+  else if(st.engine === 'proone') pushProOneToEsp();
+  else if(st.engine === 'moog') pushMoogToEsp();
+  else if(st.engine === 'juno') pushJunoToEsp();
+  pushTrToEsp(true);
+  pushTbKnobsToEsp();
+  pushTbStepsToEsp(true);
+  pushMixerToEsp();
+  pushArpModToEsp();
+  api('tb_tr=' + (tbTransposeOn ? tbTransposeSt : 'off'));
+}
+window.addEventListener('pagehide', saveOwnerSessionNow);
+document.addEventListener('visibilitychange', ()=>{ if(document.hidden) saveOwnerSessionNow(); });
 function applyFullSession(d, badgeTxt){
-  if(!d || !d.banks) return false;
-  banks = JSON.parse(JSON.stringify(d.banks));
-  if(d.songBars && d.songBars.length) songBars = d.songBars.slice();
-  if(typeof d.bpm === 'number'){ document.getElementById('rBpm').value = d.bpm; setBpm(d.bpm); }
-  if(typeof d.trShuffle === 'number'){ document.getElementById('rShuf').value = d.trShuffle; setShuffle(d.trShuffle); }
-  if(typeof d.trAccent === 'number'){ document.getElementById('rTrAcc').value = d.trAccent; setTrAccent(d.trAccent); }
-  if(Array.isArray(d.trKit)){
-    d.trKit.forEach(tk=>{
-      const tr = TR_TRACKS.find(x=>x.id === tk.id);
-      if(tr){
-        if(typeof tk.level === 'number') tr.level = tk.level;
-        if(typeof tk.tone  === 'number') tr.tone  = tk.tone;
-        if(typeof tk.decay === 'number') tr.decay = tk.decay;
+  if(!d || (!d.trBanks && !d.banks)) return false;
+  _applyingSession = true;
+  try{
+    if(d.trBanks && d.tbBanks){
+      trBanks = JSON.parse(JSON.stringify(d.trBanks));
+      tbBanks = JSON.parse(JSON.stringify(d.tbBanks));
+      songBars = (d.songBars && d.songBars.length) ? d.songBars.map(normBar) : [{tr:'A',tb:'A'}];
+    } else {
+      const m = migrateLegacyBanks(d);
+      trBanks = m.trBanks; tbBanks = m.tbBanks; songBars = m.songBars;
+    }
+    if(typeof d.bpm === 'number'){ document.getElementById('rBpm').value = d.bpm; setBpm(d.bpm); }
+    if(typeof d.trShuffle === 'number'){ document.getElementById('rShuf').value = d.trShuffle; setShuffle(d.trShuffle); }
+    if(typeof d.trAccent === 'number'){ document.getElementById('rTrAcc').value = d.trAccent; setTrAccent(d.trAccent); }
+    if(Array.isArray(d.trKit)){
+      d.trKit.forEach(tk=>{
+        const tr = TR_TRACKS.find(x=>x.id === tk.id);
+        if(tr){
+          if(typeof tk.level === 'number') tr.level = tk.level;
+          if(typeof tk.tone  === 'number') tr.tone  = tk.tone;
+          if(typeof tk.decay === 'number') tr.decay = tk.decay;
+          if(typeof tk.extra === 'number') tr.extra = tk.extra;
+          if(typeof tk.alt   === 'boolean') tr.alt  = tk.alt;
+          if(typeof tk.muted === 'boolean') tr.muted = tk.muted;
+        }
+      });
+    }
+    if(d.stylo){
+      if(d.stylo.engine && ['stylo','moog','juno','odyssey','proone'].indexOf(d.stylo.engine) !== -1){
+        const tBtn = document.querySelector('.tab[onclick*="showTab(\'' + d.stylo.engine + '\'"]');
+        if(tBtn) showTab(d.stylo.engine, tBtn);
       }
-    });
-  }
-  if(d.stylo){
-    if(typeof d.stylo.octave === 'number') setOct(d.stylo.octave);
-    if(typeof d.stylo.wave === 'number'){
-      const wNames = ['Saw (Classique)','Square (Rétro)','Triangle (Doux)'];
-      setWave(d.stylo.wave, wNames[d.stylo.wave] || 'Saw');
+      if(d.stylo.ledMode && ['blink','octave','rainbow','off'].indexOf(d.stylo.ledMode) !== -1){
+        setLed(d.stylo.ledMode);
+      }
+      if(typeof d.stylo.octave === 'number') setOct(d.stylo.octave);
+      if(typeof d.stylo.wave === 'number'){
+        const wNames = ['Saw','Square','Tri'];
+        setWave(d.stylo.wave, wNames[d.stylo.wave] || 'Saw');
+      }
+      if(typeof d.stylo.vibrato === 'number'){
+        const rv = document.getElementById('rVib'); if(rv) rv.value = d.stylo.vibrato;
+        setParam('vibrato', d.stylo.vibrato, 'vVib', '%');
+      }
     }
-    if(typeof d.stylo.vibrato === 'number'){
-      const rv = document.getElementById('rVib'); if(rv) rv.value = d.stylo.vibrato;
-      setParam('vibrato', d.stylo.vibrato, 'vVib', '%');
+    if(d.activeTab && ['stylo','moog','juno','odyssey','proone','tb303','tr808','mixer'].indexOf(d.activeTab) !== -1){
+      const tabEl = document.querySelector('.tab[onclick*="showTab(\'' + d.activeTab + '\'"]');
+      if(tabEl) showTab(d.activeTab, tabEl);
     }
+    if(d.moog){ Object.assign(moog, d.moog); syncMoogUI(); pushMoogToEsp(); }
+    if(d.juno){ Object.assign(juno, d.juno); syncJunoUI(); applyJunoChorusLive(); if(junoGlobalLfo && ctx) smoothParam(junoGlobalLfo.frequency, juno.lfoRate, 0.015); pushJunoToEsp(); }
+    if(d.odyssey){ Object.assign(arp, d.odyssey); syncArpUI(); pushArpToEsp(); }
+    if(d.proone){ Object.assign(po, d.proone); syncPoUI(); pushProOneToEsp(); }
+    if(d.arpMod){ Object.assign(arpMod, d.arpMod); syncArpModUI(); pushArpModToEsp(); }
+    if(d.mixer){
+      ['synth','tb','tr'].forEach(ch=>{ if(d.mixer[ch]) Object.assign(mixer[ch], d.mixer[ch]); });
+      ['driveMode','drive','reverb','master','compOn','compPreset','compThresh','compRatio','compAtk','compRel','compMakeup','scDepth','scRel','scSynth','scTb'].forEach(k=>{
+        if(d.mixer[k] !== undefined) mixer[k] = d.mixer[k];
+      });
+      syncMixerUI(); applyMixerAudio(); pushMixerToEsp();
+    }
+    if(d.tbTranspose){
+      tbTransposeOn = !!d.tbTranspose.on;
+      tbTransposeSt = typeof d.tbTranspose.st === 'number' ? d.tbTranspose.st : 0;
+      syncTbTransposeUI();
+      api('tb_tr=' + (tbTransposeOn ? tbTransposeSt : 'off'));
+    }
+    playMode = (d.playMode === 'song') ? 'song' : 'pattern';
+    const bs = document.getElementById('btnModeSong');
+    if(bs) bs.classList.toggle('on', playMode === 'song');
+    songPos = 0;
+    if(playMode === 'pattern' && (d.activeTrBank !== undefined || d.activeTbBank !== undefined)){
+      applyTrBank(d.activeTrBank !== undefined ? d.activeTrBank : 'A', false);
+      applyTbBank(d.activeTbBank !== undefined ? d.activeTbBank : 'A', false);
+    } else {
+      const first = songBars[0] || { tr: 'A', tb: 'A' };
+      applySongBar(first, false);
+    }
+    persistRebirth();
+    renderSongBar();
+    showSavedBadge(badgeTxt || (d.version >= 2 ? '✓ Studio chargé' : '✓ Session chargée'));
+  } finally {
+    _applyingSession = false;
   }
-  if(d.moog){ Object.assign(moog, d.moog); syncMoogUI(); pushMoogToEsp(); }
-  if(d.juno){ Object.assign(juno, d.juno); syncJunoUI(); applyJunoChorusLive(); if(junoGlobalLfo && ctx) smoothParam(junoGlobalLfo.frequency, juno.lfoRate, 0.015); pushJunoToEsp(); }
-  if(d.odyssey){ Object.assign(arp, d.odyssey); syncArpUI(); pushArpToEsp(); }
-  if(d.proone){ Object.assign(po, d.proone); syncPoUI(); pushProOneToEsp(); }
-  if(d.arpMod){ Object.assign(arpMod, d.arpMod); syncArpModUI(); }
-  if(d.mixer){
-    ['synth','tb','tr'].forEach(ch=>{ if(d.mixer[ch]) Object.assign(mixer[ch], d.mixer[ch]); });
-    ['driveMode','drive','reverb','master','compOn','compPreset','compThresh','compRatio','compAtk','compRel','compMakeup','scDepth','scRel','scSynth','scTb'].forEach(k=>{
-      if(d.mixer[k] !== undefined) mixer[k] = d.mixer[k];
-    });
-    syncMixerUI(); applyMixerAudio();
-  }
-  if(d.tbTranspose){
-    tbTransposeOn = !!d.tbTranspose.on;
-    tbTransposeSt = typeof d.tbTranspose.st === 'number' ? d.tbTranspose.st : 0;
-    syncTbTransposeUI();
-  }
-  persistRebirth();
-  songPos = 0;
-  activeBank = songBars[0] || 'A';
-  const b = banks[activeBank];
-  if(b){
-    if(b.trModel && b.trModel !== trModel) setTrModel(b.trModel);
-    if(b.trPats) TR_TRACKS.forEach((t,i)=>{ if(b.trPats[i]) t.pat = b.trPats[i].slice(); });
-    if(b.tbSteps) tbSteps = b.tbSteps.map(s=>Object.assign({},s));
-    if(b.tb){ Object.assign(tb, b.tb); syncTbKnobs(); pushTbKnobsToEsp(); }
-    renderTrUI(); renderTbSeq();
-    pushTrToEsp(); pushTbStepsToEsp();
-  }
-  renderSongBar();
-  showSavedBadge(badgeTxt || (d.version >= 2 ? '✓ Studio chargé' : '✓ Session chargée'));
+  scheduleOwnerSessionSave();
   return true;
 }
-// --- Bibliothèque de sessions dans localStorage (pratique sur téléphone / tablette !) ---
 const MEM_STORAGE_KEY = 'stylo_sessions_v1';
 function getSavedSessions(){
   try{ return JSON.parse(localStorage.getItem(MEM_STORAGE_KEY) || '{}') || {}; }catch(e){ return {}; }
@@ -8687,7 +9465,7 @@ function saveBrowserSession(){
 function loadBrowserSession(){
   const sel = document.getElementById('memSel');
   const nm = sel && sel.value;
-  if(!nm){ alert('Enregistre d\'abord une session avec « 💾 Sauver ».'); return; }
+  if(!nm){ alert('Enregistre d\'abord une session avec « Sauver ».'); return; }
   const map = getSavedSessions();
   if(!map[nm]) return;
   applyFullSession(map[nm], '✓ « ' + nm + ' » chargé');
@@ -8701,7 +9479,7 @@ function deleteBrowserSession(){
   delete map[nm];
   setSavedSessions(map);
   renderMemSessions('');
-  showSavedBadge('🗑 « ' + nm + ' » supprimé');
+  showSavedBadge('✓ « ' + nm + ' » supprimé');
 }
 function exportSessionJson(){
   const payload = JSON.stringify(buildFullSession(), null, 2);
@@ -8725,70 +9503,159 @@ function importSessionJson(inp){
   r.readAsText(f);
 }
 function setPlayMode(m){
-  if(playMode==='pattern') { banks[activeBank] = snapshotCurrent(); persistRebirth(); }
+  if(playMode==='pattern'){
+    if(activeTrBank) trBanks[activeTrBank] = snapshotTr();
+    if(activeTbBank) tbBanks[activeTbBank] = snapshotTb();
+    persistRebirth();
+  }
   playMode = m;
   const bs = document.getElementById('btnModeSong');
   if(bs) bs.classList.toggle('on', m==='song');
-  if(m==='song'){ songPos = 0; applyBank(songBars[0], true); }
+  if(m==='song' && songBars.length){ songPos = 0; applySongBar(songBars[0], true); }
   renderSongBar();
 }
 function toggleMasterPlay(){
   const running = (st.trPlay || tbPlay);
   if(running){
-    if(st.trPlay) toggleTr();
-    if(tbPlay) toggleTb();
+    if(st.trPlay){
+      st.trPlay = 0;
+      document.getElementById('btnTr').classList.remove('playing');
+      document.getElementById('vTr').textContent = 'STOP';
+      api('trPlay=0');
+    }
+    if(tbPlay){
+      tbPlay = 0;
+      document.getElementById('btnTb').classList.remove('on');
+      const rl = document.getElementById('tbRunLed'); if(rl) rl.classList.remove('on');
+      document.getElementById('vTbRun').textContent = 'STOP';
+      silenceTb();
+      api('tbPlay=0');
+    }
+    ensureMasterClock();
   } else {
-    if(playMode==='song'){ songPos = 0; applyBank(songBars[0], true); }
-    if(!st.trPlay) toggleTr();
-    if(!tbPlay) toggleTb();
+    if(isLocalAudioOnly() && !st.webAudio) toggleWebAudio();
+    if(playMode==='song' && songBars.length){ songPos = 0; applySongBar(songBars[0], true); }
+    st.trPlay = 1;
+    document.getElementById('btnTr').classList.add('playing');
+    document.getElementById('vTr').textContent = 'PLAY';
+    api('trPlay=1');
+    tbPlay = 1;
+    document.getElementById('btnTb').classList.add('on');
+    const rl = document.getElementById('tbRunLed'); if(rl) rl.classList.add('on');
+    document.getElementById('vTbRun').textContent = 'RUN';
+    api('tbPlay=1');
+    ensureMasterClock();
   }
   renderSongBar();
 }
 function renderSongBar(){
-  const bb = document.getElementById('bankBtns'); bb.innerHTML='';
-  BANK_IDS.forEach(id=>{
-    const b = document.createElement('button');
-    const has = !!banks[id];
-    const kit = has ? (banks[id].trModel || '808') : '·';
-    const has303 = has && banks[id].tbSteps && banks[id].tbSteps.some(s=>s && s.n > 0);
-    const sub = has ? (has303 ? (kit + '·303') : kit) : '·';
-    const isCur = (activeBank === id);
-    b.className = 'bk' + (has?' has':'') + (isCur ? (playMode==='song' ? ' song-now' : ' sel') : '') + (bankClipboard && id!==bankClipSrc ? ' copy-target' : '');
-    b.innerHTML = '<span>'+id+'</span><small>'+sub+'</small>';
-    b.title = bankClipboard ? ('Coller '+bankClipSrc+' dans '+id) : ('Jouer / éditer la pattern '+id+(has?' (TR-'+kit+(has303?' + TB-303':'')+')':''));
-    b.onclick = ()=>{
-      if(!bankClipboard && playMode !== 'pattern'){
+  const trEl = document.getElementById('trBankBtns');
+  if(trEl){
+    trEl.innerHTML = '';
+    BANK_IDS.forEach(id=>{
+      const b = document.createElement('button');
+      const has = !!trBanks[id];
+      const kit = has ? (trBanks[id].trModel || '808') : '·';
+      const isCur = (activeTrBank === id);
+      const isTarget = (bankClipboard && bankClipType === 'tr' && id !== bankClipSrc);
+      b.className = 'bk' + (has?' has':'') + (isCur ? (playMode==='song' ? ' song-now' : ' sel') : '') + (isTarget ? ' copy-target' : '');
+      b.innerHTML = '<span>'+id+'</span><small>'+kit+'</small>';
+      b.title = isTarget ? ('Coller TR '+bankClipSrc+' dans '+id) : ('Pattern TR '+id+(has?' (TR-'+kit+')':' (nouveau)'));
+      b.onclick = ()=>{
+        if(!(bankClipboard && bankClipType === 'tr') && playMode !== 'pattern'){
+          playMode = 'pattern';
+          const bs = document.getElementById('btnModeSong'); if(bs) bs.classList.remove('on');
+        }
+        applyTrBank(id);
+      };
+      trEl.appendChild(b);
+    });
+    const bm = document.createElement('button');
+    bm.className = 'bk mute-bk' + (!activeTrBank ? (playMode==='song' ? ' song-now' : ' sel') : '');
+    bm.innerHTML = '<span>—</span><small>off</small>';
+    bm.title = 'Silence / Break TR (coupe la batterie sur cette mesure)';
+    bm.onclick = ()=>{
+      if(playMode !== 'pattern'){
         playMode = 'pattern';
-        const bs = document.getElementById('btnModeSong');
-        if(bs) bs.classList.remove('on');
+        const bs = document.getElementById('btnModeSong'); if(bs) bs.classList.remove('on');
       }
-      applyBank(id);
+      applyTrBank(null);
     };
-    bb.appendChild(b);
-  });
-  const cpBtn = document.getElementById('btnCopyPaste');
-  if(cpBtn){
-    cpBtn.classList.toggle('on', !!bankClipboard);
-    cpBtn.textContent = bankClipboard ? ('📋 Copie ' + bankClipSrc + '…') : ('📋 Dupliquer ' + activeBank);
+    trEl.appendChild(bm);
   }
+  const tbEl = document.getElementById('tbBankBtns');
+  if(tbEl){
+    tbEl.innerHTML = '';
+    BANK_IDS.forEach(id=>{
+      const b = document.createElement('button');
+      const has = !!tbBanks[id];
+      const nNotes = (has && tbBanks[id].tbSteps) ? tbBanks[id].tbSteps.filter(s=>s && s.n > 0).length : 0;
+      const sub = has ? (nNotes > 0 ? (nNotes + 'n') : 'vide') : '·';
+      const isCur = (activeTbBank === id);
+      const isTarget = (bankClipboard && bankClipType === 'tb' && id !== bankClipSrc);
+      b.className = 'bk tb-bk' + (has?' has':'') + (isCur ? (playMode==='song' ? ' song-now' : ' sel') : '') + (isTarget ? ' copy-target' : '');
+      b.innerHTML = '<span>'+id+'</span><small>'+sub+'</small>';
+      b.title = isTarget ? ('Coller 303 '+bankClipSrc+' dans '+id) : ('Pattern Acid-303 '+id+(has?' ('+nNotes+' notes)':' (nouveau)'));
+      b.onclick = ()=>{
+        if(!(bankClipboard && bankClipType === 'tb') && playMode !== 'pattern'){
+          playMode = 'pattern';
+          const bs = document.getElementById('btnModeSong'); if(bs) bs.classList.remove('on');
+        }
+        applyTbBank(id);
+      };
+      tbEl.appendChild(b);
+    });
+    const bm = document.createElement('button');
+    bm.className = 'bk tb-bk mute-bk' + (!activeTbBank ? (playMode==='song' ? ' song-now' : ' sel') : '');
+    bm.innerHTML = '<span>—</span><small>off</small>';
+    bm.title = 'Silence / Break 303 (coupe la basse sur cette mesure)';
+    bm.onclick = ()=>{
+      if(playMode !== 'pattern'){
+        playMode = 'pattern';
+        const bs = document.getElementById('btnModeSong'); if(bs) bs.classList.remove('on');
+      }
+      applyTbBank(null);
+    };
+    tbEl.appendChild(bm);
+  }
+  const dTr = document.getElementById('btnDupTr');
+  if(dTr) dTr.classList.toggle('on', !!(bankClipboard && bankClipType === 'tr'));
+  const dTb = document.getElementById('btnDupTb');
+  if(dTb) dTb.classList.toggle('on', !!(bankClipboard && bankClipType === 'tb'));
   const addBtn = document.getElementById('btnAddBar');
-  if(addBtn) addBtn.textContent = '+ Mesure ' + activeBank;
+  if(addBtn) addBtn.textContent = '+ Mesure ' + fmtBarPair(activeTrBank, activeTbBank);
   const ban = document.getElementById('copyBanner');
   if(ban){
     ban.classList.toggle('show', !!bankClipboard);
     const bt = document.getElementById('copyBannerTxt');
-    if(bt && bankClipboard) bt.textContent = 'Copie de la banque ' + bankClipSrc + ' prête — clique sur la banque cible (A–H) pour coller dedans !';
+    if(bt && bankClipboard){
+      const lbl = bankClipType === 'tr' ? 'TR' : 'Acid-303';
+      bt.textContent = 'Copie ' + lbl + ' ' + bankClipSrc + ' prête — clique sur une lettre cible ' + lbl + ' (A–H) pour coller !';
+    }
   }
   const sc = document.getElementById('songChain');
   sc.innerHTML = '<span style="color:var(--mut);font-weight:700">Morceau (' + songBars.length + ' mes.) :</span>';
-  songBars.forEach((id,i)=>{
+  songBars.forEach((bar,i)=>{
     const c = document.createElement('span');
     c.className = 'sbar-chip' + (playMode==='song' && i===songPos ? ' now' : '');
-    const lbl = document.createElement('span');
-    lbl.textContent = (i+1) + ':' + id;
-    lbl.title = 'Cliquer pour charger / sauter à cette mesure';
-    lbl.onclick = ()=>jumpSongBar(i);
-    c.appendChild(lbl);
+    const num = document.createElement('span');
+    num.className = 'sbar-num';
+    num.textContent = (i+1) + ':';
+    num.title = 'Cliquer pour charger / sauter à la mesure ' + (i+1);
+    num.onclick = ()=>jumpSongBar(i);
+    c.appendChild(num);
+    const bTr = document.createElement('button');
+    bTr.className = 'sbar-part ' + (bar.tr ? 'tr' : 'off');
+    bTr.textContent = bar.tr || '—';
+    bTr.title = 'Pattern TR mesure ' + (i+1) + ' (clic : changer)';
+    bTr.onclick = ev=>{ ev.stopPropagation(); cycleSongBarPart(i, 'tr'); };
+    c.appendChild(bTr);
+    const bTb = document.createElement('button');
+    bTb.className = 'sbar-part ' + (bar.tb ? 'tb' : 'off');
+    bTb.textContent = bar.tb || '—';
+    bTb.title = 'Pattern 303 mesure ' + (i+1) + ' (clic : changer)';
+    bTb.onclick = ev=>{ ev.stopPropagation(); cycleSongBarPart(i, 'tb'); };
+    c.appendChild(bTb);
     if(songBars.length > 1){
       const x = document.createElement('button');
       x.className = 'sbar-del'; x.textContent = '×'; x.title = 'Supprimer cette mesure';
@@ -8827,7 +9694,10 @@ let arpMod = {
 };
 let arpTimers = [], arpGateTimer = null, arpLitPad = null;
 
+let _arpSeqCacheKey = '', _arpSeqCache = [];
 function buildArpOffsets(){
+  const key = arpMod.chord + '|' + arpMod.inv + '|' + arpMod.octs + '|' + arpMod.dir;
+  if(key === _arpSeqCacheKey) return _arpSeqCache;
   const raw = (ARP_CHORDS[arpMod.chord] || ARP_CHORDS.min).slice();
   const base = raw.slice();
   // Renversements musicaux centrés sur la note jouée (0 reste toujours dans l'accord !)
@@ -8850,14 +9720,13 @@ function buildArpOffsets(){
     }
   }
   notes.sort((a,b)=>a-b);
-  if(arpMod.dir === 'down') return notes.slice().reverse();
-  if(arpMod.dir === 'updn_ex'){
-    return (notes.length <= 2) ? notes : notes.concat(notes.slice(1, -1).reverse());
-  }
-  if(arpMod.dir === 'updn_in'){
-    return notes.concat(notes.slice().reverse());
-  }
-  return notes;
+  let res = notes;
+  if(arpMod.dir === 'down') res = notes.slice().reverse();
+  else if(arpMod.dir === 'updn_ex') res = (notes.length <= 2) ? notes : notes.concat(notes.slice(1, -1).reverse());
+  else if(arpMod.dir === 'updn_in') res = notes.concat(notes.slice().reverse());
+  _arpSeqCacheKey = key;
+  _arpSeqCache = res;
+  return res;
 }
 function nextArpNoteIdx(){
   const seq = buildArpOffsets();
@@ -8949,6 +9818,14 @@ function scheduleArpForStep(curStep, stepTime, stepSec){
     if(curStep % 2 === 0) hits.push({ t: stepTime, dur: beatSec / 2 });
   } else if(arpMod.div === '4'){
     if(curStep % 4 === 0) hits.push({ t: stepTime, dur: beatSec });
+  } else if(arpMod.div === '316'){
+    if(curStep % 3 === 0 && curStep < 15) hits.push({ t: stepTime, dur: (beatSec * 3) / 4 });
+  } else if(arpMod.div === '332'){
+    if(curStep % 3 === 0 && curStep < 15){
+      const d = (beatSec * 3) / 8;
+      hits.push({ t: stepTime, dur: d });
+      hits.push({ t: stepTime + d, dur: d });
+    }
   } else if(arpMod.div === '32'){
     hits.push({ t: stepTime, dur: stepSec / 2 });
     hits.push({ t: stepTime + stepSec / 2, dur: stepSec / 2 });
@@ -8995,6 +9872,16 @@ function setArpMod(k, v){
   syncArpModUI();
   api('arp_'+k+'='+v);
 }
+function pushArpModToEsp(){
+  api('arpOn=' + (arpMod.on ? 1 : 0));
+  api('arpHold=' + (arpMod.hold ? 1 : 0));
+  api('arp_chord=' + arpMod.chord);
+  api('arp_inv=' + arpMod.inv);
+  api('arp_octs=' + arpMod.octs);
+  api('arp_dir=' + arpMod.dir);
+  api('arp_div=' + arpMod.div);
+  api('arp_gate=' + arpMod.gate);
+}
 function syncArpModUI(){
   const bar = document.getElementById('arpBar');
   if(bar) bar.classList.toggle('on', arpMod.on);
@@ -9002,6 +9889,12 @@ function syncArpModUI(){
   if(bOn){ bOn.classList.toggle('on', arpMod.on); bOn.textContent = arpMod.on ? 'ARP ON' : 'ARP OFF'; }
   const bH = document.getElementById('btnArpHold');
   if(bH){ bH.classList.toggle('on', arpMod.hold); bH.textContent = arpMod.hold ? 'HOLD ON' : 'HOLD'; }
+  const chSel = document.getElementById('arpChord');
+  if(chSel && chSel.value !== arpMod.chord) chSel.value = arpMod.chord;
+  const gtIn = document.getElementById('arpGate');
+  if(gtIn) gtIn.value = arpMod.gate;
+  const gtLbl = document.getElementById('vArpGate');
+  if(gtLbl) gtLbl.textContent = (arpMod.gate >= 100) ? 'LEG' : (arpMod.gate + '%');
   document.querySelectorAll('#arpInv .pill').forEach(b=>b.classList.toggle('on', +b.dataset.v===arpMod.inv));
   document.querySelectorAll('#arpOct .pill').forEach(b=>b.classList.toggle('on', +b.dataset.v===arpMod.octs));
   document.querySelectorAll('#arpDir .pill').forEach(b=>b.classList.toggle('on', b.dataset.v===arpMod.dir));
@@ -9011,35 +9904,47 @@ function syncArpModUI(){
 }
 syncArpModUI();
 
-// --- HORLOGE MASTER AUDIO-CLOCK (Lookahead 120 ms : TR-808/909 + TB-303 + Arpeggiator 100% synchronisés) ---
-let nextNoteTime = 0;
+// --- HORLOGE MASTER AUDIO-CLOCK (Lookahead 220 ms : TR-808/909 + TB-303 + Arpeggiator 100% synchronisés) ---
+let nextNoteTime = 0, _lastStepIdx = -1;
+const _trPaneEl = document.getElementById('tr808');
+const _tbPaneEl = document.getElementById('tb303');
+function clearStepNowAt(prevIdx){
+  if(prevIdx < 0) return;
+  const tp = document.getElementById('tpad_' + prevIdx); if(tp) tp.classList.remove('now');
+  for(let ti=0; ti<TR_TRACKS.length; ti++){
+    const md = document.getElementById('md_' + ti + '_' + prevIdx); if(md) md.classList.remove('now');
+  }
+  const ts = document.getElementById('tb_st_' + prevIdx); if(ts) ts.classList.remove('now');
+}
 function highlightStepUI(stepIdx, hitDrums){
-  const trVis = document.getElementById('tr808').classList.contains('active');
-  const tbVis = document.getElementById('tb303').classList.contains('active');
+  if(document.hidden) return;
+  const trVis = !!(_trPaneEl && _trPaneEl.classList.contains('active'));
+  const tbVis = !!(_tbPaneEl && _tbPaneEl.classList.contains('active'));
+  if(_lastStepIdx !== stepIdx) clearStepNowAt(_lastStepIdx);
+  _lastStepIdx = stepIdx;
   if(trVis){
-    document.querySelectorAll('.tpad.now,.tr-mini-dot.now').forEach(el=>el.classList.remove('now'));
-    const tp = document.getElementById(`tpad_${stepIdx}`); if(tp) tp.classList.add('now');
+    const tp = document.getElementById('tpad_' + stepIdx); if(tp) tp.classList.add('now');
     for(let ti=0; ti<TR_TRACKS.length; ti++){
-      const md = document.getElementById(`md_${ti}_${stepIdx}`); if(md) md.classList.add('now');
+      const md = document.getElementById('md_' + ti + '_' + stepIdx); if(md) md.classList.add('now');
     }
-    hitDrums.forEach(ti=>{
-      const led = document.getElementById(`iled_${ti}`);
+    for(let i=0; i<hitDrums.length; i++){
+      const led = document.getElementById('iled_' + hitDrums[i]);
       if(led){ led.classList.add('lit'); setTimeout(()=>led.classList.remove('lit'), 90); }
-    });
+    }
   }
   if(tbVis){
-    document.querySelectorAll('.tb-step.now').forEach(el=>el.classList.remove('now'));
-    const ts = document.getElementById(`tb_st_${stepIdx}`); if(ts) ts.classList.add('now');
+    const ts = document.getElementById('tb_st_' + stepIdx); if(ts) ts.classList.add('now');
   }
 }
 function runOneStep(stepTime){
+  let uiTrChanged = false, uiTbChanged = false, uiSongChanged = false, uiTrModelChanged = false;
   if(trStep === 0 && playMode === 'song' && songBars.length > 0){
-    const target = songBars[songPos];
-    if(target && banks[target] && activeBank !== target){
-      applyBank(target, true); // Mode Song : ne touche pas aux potards 303 en live !
-    } else {
-      renderSongBar();
-    }
+    const bar = normBar(songBars[songPos]);
+    const prevTrModel = trModel;
+    const barOpts = { stepTime: stepTime, deferUi: true, immediateEsp: true };
+    if(bar.tr !== activeTrBank){ applyTrBank(bar.tr, true, barOpts); uiTrChanged = true; if(trModel !== prevTrModel) uiTrModelChanged = true; }
+    if(bar.tb !== activeTbBank){ applyTbBank(bar.tb, true, barOpts); uiTbChanged = true; }
+    uiSongChanged = true;
   }
   const baseStepSec = (60.0 / st.bpm) / 4.0;
   const swingSec = (trShuffle / 100.0) * 0.45 * baseStepSec;
@@ -9047,24 +9952,43 @@ function runOneStep(stepTime){
 
   const curStep = trStep;
   const hitDrums = [];
-  if(st.trPlay){
-    TR_TRACKS.forEach((tr,ti)=>{
+  if(st.trPlay && !trBarMuted){
+    for(let ti=0; ti<TR_TRACKS.length; ti++){
+      const tr = TR_TRACKS[ti];
       const v = tr.pat[curStep] || 0;
       if(v > 0){
         trigDrum(tr, stepTime, v === 2);
         hitDrums.push(ti);
       }
-    });
+    }
   }
-  if(tbPlay){
+  if(tbPlay && !tbBarMuted){
     trigTbStep(tbSteps[curStep], stepSec * 1000, stepTime);
   }
   if(arpMod.on && arpMod.active){
     scheduleArpForStep(curStep, stepTime, stepSec);
   }
 
-  const uiDelay = ctx ? Math.max(0, (stepTime - ctx.currentTime) * 1000) : 0;
-  setTimeout(()=>highlightStepUI(curStep, hitDrums), uiDelay);
+  const trVis = !!(_trPaneEl && _trPaneEl.classList.contains('active'));
+  const tbVis = !!(_tbPaneEl && _tbPaneEl.classList.contains('active'));
+  const needUi = !document.hidden && (trVis || tbVis || uiTrChanged || uiTbChanged || uiSongChanged);
+  if(needUi){
+    const uiDelay = ctx ? Math.max(0, (stepTime - ctx.currentTime) * 1000) : 0;
+    setTimeout(()=>{
+      if(uiTrModelChanged){
+        const box = document.getElementById('trBox');
+        if(box) box.className = 'tr-box ' + (trModel==='808' ? 'm808' : 'm909');
+        const br = document.getElementById('trBrand');
+        if(br) br.innerHTML = (trModel==='808') ? 'Rhythm Composer <small>Beat-808</small>' : 'Beat-909 <small>RHYTHM COMPOSER</small>';
+        const b8 = document.getElementById('btnM808'); if(b8) b8.className = (trModel==='808' ? 'on808' : '');
+        const b9 = document.getElementById('btnM909'); if(b9) b9.className = (trModel==='909' ? 'on909' : '');
+      }
+      if(uiTrChanged) renderTrUI();
+      if(uiTbChanged) renderTbSeq();
+      if(uiSongChanged) renderSongBar();
+      highlightStepUI(curStep, hitDrums);
+    }, uiDelay);
+  }
 
   trStep = (trStep + 1) % 16;
   if(trStep === 0 && playMode === 'song' && songBars.length > 0){
@@ -9101,6 +10025,8 @@ function ensureMasterClock(){
     schedulerTick();
   } else if(!need && trTimer){
     clearInterval(trTimer); trTimer = null;
+    clearStepNowAt(_lastStepIdx);
+    _lastStepIdx = -1;
     document.querySelectorAll('.tpad.now,.tr-mini-dot.now,.tb-step.now').forEach(el=>el.classList.remove('now'));
   }
   renderSongBar();
@@ -9125,6 +10051,7 @@ function toggleTb(){
   ensureMasterClock();
 }
 initRebirthBanks();
+initMixerKnobs();
 syncMixerUI();
 
 // --- Clavier Stylophone SVG (clic + glissando continu + pilotage Arpégiateur) ---
@@ -9133,6 +10060,7 @@ function hitPad(pad){
   if(!pad) return;
   if(isLocalAudioOnly() && !st.webAudio) toggleWebAudio();
   if(pad === activePad && !(arpMod.on && !arpMod.active)) return;
+  const prevIdx = activePad ? +activePad.getAttribute('data-i') : -1;
   if(activePad) activePad.classList.remove('hit');
   activePad = pad;
   pad.classList.add('hit');
@@ -9147,7 +10075,7 @@ function hitPad(pad){
     }
   }
   document.getElementById('lastNote').textContent = (arpMod.on ? 'Arp base ' : 'Touche ') + name + ' · oct ' + st.octave;
-  api('note='+idx);
+  apiNote((prevIdx >= 0 && prevIdx !== idx) ? ('note=' + idx + '&rel=' + prevIdx) : ('note=' + idx));
   if(arpMod.on){
     arpMod.root = idx;
     if(!arpMod.active){
@@ -9161,9 +10089,8 @@ function hitPad(pad){
 }
 function releasePad(){
   pointerDown = false;
-  let relIdx = -1;
-  if(activePad){ relIdx = +activePad.getAttribute('data-i'); activePad.classList.remove('hit'); activePad = null; }
-  api('noteOff='+relIdx);
+  if(activePad){ activePad.classList.remove('hit'); activePad = null; }
+  apiNote('noteOff=-1');
   if(arpMod.on){
     if(!arpMod.hold) stopArpNow(true);
     return;
@@ -9173,6 +10100,17 @@ function releasePad(){
 function onPointerRelease(){
   if(!pointerDown) return;
   pointerDown = false;
+  const isJunoPoly = (!arpMod.on && st.engine === 'juno' && (juno.keyMode === 'poly1' || juno.keyMode === 'poly2'));
+  if(isJunoPoly && heldKeys.length > 0){
+    const padIdx = activePad ? +activePad.getAttribute('data-i') : -1;
+    if(activePad){
+      if(heldKeys.indexOf(padIdx) === -1) activePad.classList.remove('hit');
+      activePad = null;
+    }
+    if(padIdx >= 0 && heldKeys.indexOf(padIdx) === -1) apiNote('noteOff=' + padIdx);
+    stopNote();
+    return;
+  }
   if(heldKeys.length > 0){
     const p = padByIdx(heldKeys[heldKeys.length - 1]);
     if(p) hitPad(p);
@@ -9256,7 +10194,7 @@ window.addEventListener('keydown', e=>{
       p.classList.add('hit');
       document.getElementById('lastNote').textContent = 'Accord · '+p.getAttribute('data-n')+' · oct '+st.octave;
     }
-    api('note='+idx);
+    apiNote('note='+idx);
     playJunoPolyNote(idx);
     return;
   }
@@ -9268,7 +10206,9 @@ window.addEventListener('keyup', e=>{
   const idx = AZERTY_MAP[k];
   const pos = heldKeys.indexOf(idx);
   if(pos !== -1) heldKeys.splice(pos, 1);
-  if(!arpMod.on && st.engine==='juno' && (juno.keyMode==='poly1' || juno.keyMode==='poly2')){
+  const tbTransposeSolo = tbTransposeOn && document.getElementById('tb303').classList.contains('active');
+  if(!tbTransposeSolo && !arpMod.on && st.engine==='juno' && (juno.keyMode==='poly1' || juno.keyMode==='poly2')){
+    apiNote('noteOff='+idx);
     stopJunoPolyNote(idx);
     const p = padByIdx(idx);
     if(p && p !== activePad) p.classList.remove('hit');
@@ -9348,12 +10288,13 @@ function _handleAuthClaimResult(r, d){
     if(pinIn) pinIn.value = '';
     if(m) m.textContent = '✓ Contrôle ESP32-S3 activé sur cet appareil !';
     syncAuthUI();
+    if(!_ownerSessionRestored){
+      _ownerSessionRestored = true;
+      if(!_guestInteracted) restoreOwnerSessionIfAvailable();
+    }
+    pushAllStudioToEsp();
+    saveOwnerSessionNow();
     refreshState();
-    api('engine=' + st.engine);
-    if(st.engine === 'odyssey') pushArpToEsp();
-    else if(st.engine === 'proone') pushProOneToEsp();
-    else if(st.engine === 'moog') pushMoogToEsp();
-    else if(st.engine === 'juno') pushJunoToEsp();
     return;
   }
   const err = (d && d.error) || '';
@@ -9438,23 +10379,64 @@ function refreshState(){
     espAuth.pairingLeft = d.pairingLeft || 0;
     espAuth.wifiConnected = !!d.wifiConnected;
     espAuth.wifiIp = d.wifiIp || '';
+    if(typeof d.compGr === 'number') _espCompGr = Math.max(0, d.compGr);
+    if(typeof d.audioCpu === 'number') updateEspCpuBadge(d.audioCpu);
     if(!espAuth.isOwner && espAuth.token) saveAuthToken('');
     syncAuthUI();
     if(espAuth.isOwner){
-      if(d.ledMode){
-        st.ledMode=d.ledMode;
-        const vl=document.getElementById('vLed'); if(vl) vl.textContent=d.ledMode;
-        ['blink','octave','rainbow','off'].forEach(k=>{ const b=document.getElementById('led_'+k); if(b) b.classList.toggle('on',k===d.ledMode); });
-      }
-      if(typeof d.octave==='number'){
-        st.octave=d.octave;
-        const vo=document.getElementById('vOct'); if(vo) vo.textContent=(d.octave>0?'+':'')+d.octave;
+      if(!_ownerSessionRestored){
+        _ownerSessionRestored = true;
+        const restored = restoreOwnerSessionIfAvailable();
+        if(restored){
+          pushAllStudioToEsp();
+        } else {
+          if(d.ledMode){
+            st.ledMode=d.ledMode;
+            const vl=document.getElementById('vLed'); if(vl) vl.textContent=d.ledMode;
+            ['blink','octave','rainbow','off'].forEach(k=>{ const b=document.getElementById('led_'+k); if(b) b.classList.toggle('on',k===d.ledMode); });
+          }
+          if(typeof d.octave==='number'){
+            st.octave=d.octave;
+            const octTxt = (d.octave>0?'+':'')+d.octave;
+            const vo=document.getElementById('vOct'); if(vo) vo.textContent=octTxt;
+            const mxo=document.getElementById('mx_v_oct'); if(mxo) mxo.textContent=octTxt;
+          }
+          pushAllStudioToEsp();
+          saveOwnerSessionNow();
+        }
+      } else {
+        if(d.ledMode){
+          st.ledMode=d.ledMode;
+          const vl=document.getElementById('vLed'); if(vl) vl.textContent=d.ledMode;
+          ['blink','octave','rainbow','off'].forEach(k=>{ const b=document.getElementById('led_'+k); if(b) b.classList.toggle('on',k===d.ledMode); });
+        }
+        if(typeof d.octave==='number'){
+          st.octave=d.octave;
+          const octTxt = (d.octave>0?'+':'')+d.octave;
+          const vo=document.getElementById('vOct'); if(vo) vo.textContent=octTxt;
+          const mxo=document.getElementById('mx_v_oct'); if(mxo) mxo.textContent=octTxt;
+        }
       }
     }
     const ws=document.getElementById('wStat'), wi=document.getElementById('wInfo');
     if(d.wifiConnected){
       if(ws) ws.textContent='Connecté';
-      if(wi) wi.innerHTML='Réseau : <b>'+d.wifiSsid+'</b><br>IP : <b>'+d.wifiIp+'</b><br>Adresse : <a href="'+d.mdns+'">'+d.mdns+'</a>';
+      if(wi){
+        wi.textContent = '';
+        const addLine = (lbl, val, isLink) => {
+          wi.appendChild(document.createTextNode(lbl));
+          if(isLink && typeof val === 'string' && /^https?:\/\//i.test(val)){
+            const a = document.createElement('a'); a.href = val; a.textContent = val; wi.appendChild(a);
+          } else {
+            const b = document.createElement('b'); b.textContent = String(val || ''); wi.appendChild(b);
+          }
+        };
+        addLine('Réseau : ', d.wifiSsid, false);
+        wi.appendChild(document.createElement('br'));
+        addLine('IP : ', d.wifiIp, false);
+        wi.appendChild(document.createElement('br'));
+        addLine('Adresse : ', d.mdns, true);
+      }
     } else {
       if(ws) ws.textContent='Non connecté';
       if(wi) wi.textContent=d.wifiSsid ? ('En attente de connexion à '+d.wifiSsid+'...') : 'Aucun réseau enregistré (mode AP seul)';

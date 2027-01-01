@@ -296,6 +296,7 @@ struct TrTrack {
     uint8_t decay;
     uint8_t pat[16]; // 0=OFF, 1=ON, 2=ACCENT
     bool    alt = false; // Voix haute 808 : LC, MC, HC, Claves, Maracas
+    uint8_t extra = 55;  // 4e potard TR-909 : BD Attack, SD Tone
 };
 
 struct TrParams {
@@ -304,17 +305,17 @@ struct TrParams {
     uint8_t shuffle = 0;          // 0..60
     uint8_t accent = 65;          // 0..100
     TrTrack tracks[TR_NUM_TRACKS] = {
-        {90,50,55, {2,0,0,0, 0,0,1,0, 2,0,0,0, 0,0,0,0}, false}, // BD
-        {85,55,45, {0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0}, false}, // SD
-        {75,35,45, {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,1}, false}, // LT / Low Conga
-        {75,55,42, {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,1,0}, false}, // MT / Mid Conga
-        {75,75,38, {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,1,0,0}, false}, // HT / Hi Conga
-        {72,55,30, {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0}, false}, // RS / Claves
-        {80,60,40, {0,0,0,0, 1,0,0,0, 0,0,0,0, 2,0,0,0}, false}, // CP / Maracas
-        {70,55,35, {0,0,1,0, 0,0,0,0, 0,0,1,0, 0,1,0,0}, false}, // CB
-        {65,60,65, {1,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0}, false}, // CY / Crash
-        {65,65,55, {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,1,0}, false}, // OH
-        {75,70,25, {2,0,1,0, 2,0,1,0, 2,0,1,0, 2,0,0,1}, false}  // CH
+        {90,50,55, {2,0,0,0, 0,0,1,0, 2,0,0,0, 0,0,0,0}, false, 60}, // BD (extra=Attack 909)
+        {85,55,45, {0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0}, false, 55}, // SD (extra=Tone 909)
+        {75,35,45, {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,1}, false, 50}, // LT / Low Conga
+        {75,55,42, {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,1,0}, false, 50}, // MT / Mid Conga
+        {75,75,38, {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,1,0,0}, false, 50}, // HT / Hi Conga
+        {72,55,30, {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0}, false, 50}, // RS / Claves
+        {80,60,40, {0,0,0,0, 1,0,0,0, 0,0,0,0, 2,0,0,0}, false, 50}, // CP / Maracas
+        {70,55,35, {0,0,1,0, 0,0,0,0, 0,0,1,0, 0,1,0,0}, false, 50}, // CB
+        {65,60,65, {1,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0}, false, 50}, // CY / Crash
+        {65,65,55, {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,1,0}, false, 50}, // OH
+        {75,70,25, {2,0,1,0, 2,0,1,0, 2,0,1,0, 2,0,0,1}, false, 50}  // CH
     };
 };
 
@@ -365,7 +366,7 @@ struct MixerParams {
 
 // --- État complet du Studio ---
 struct StudioParams {
-    SynthEngine engine = ENGINE_MOOG;
+    SynthEngine engine = ENGINE_STYLO;
     int8_t      octave = 0;        // -2..+2
     uint8_t     styloWave = 0;     // 0=Saw, 1=Square, 2=Triangle
     uint8_t     styloVibrato = 25; // 0..100
