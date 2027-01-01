@@ -85,6 +85,7 @@ static const char* engineToStr(SynthEngine e) {
         case ENGINE_STYLO:   return "stylo";
         case ENGINE_JUNO:    return "juno";
         case ENGINE_ODYSSEY: return "odyssey";
+        case ENGINE_PROONE:  return "proone";
         default:             return "moog";
     }
 }
@@ -466,6 +467,7 @@ void handleSet() {
         if (e == "stylo")        next = ENGINE_STYLO;
         else if (e == "juno")    next = ENGINE_JUNO;
         else if (e == "odyssey") next = ENGINE_ODYSSEY;
+        else if (e == "proone")  next = ENGINE_PROONE;
         if (p.engine != next) {
             audioEngine.allNotesOff();
             p.engine = next;
@@ -651,6 +653,60 @@ void handleSet() {
     if (server.hasArg("a_arA"))          o.arA          = static_cast<uint16_t>(constrain(server.arg("a_arA").toInt(), 1, 2000));
     if (server.hasArg("a_arR"))          o.arR          = static_cast<uint16_t>(constrain(server.arg("a_arR").toInt(), 10, 3000));
 
+    // --- Sequential Circuits Pro-One ---
+    ProOneParams& po = p.proone;
+    if (server.hasArg("p_mFilAmt"))   po.mFilAmt   = static_cast<uint8_t>(constrain(server.arg("p_mFilAmt").toInt(), 0, 100));
+    if (server.hasArg("p_mFilWh"))    po.mFilWh    = (server.arg("p_mFilWh").toInt() != 0);
+    if (server.hasArg("p_mOscBAmt"))  po.mOscBAmt  = static_cast<uint8_t>(constrain(server.arg("p_mOscBAmt").toInt(), 0, 100));
+    if (server.hasArg("p_mOscBWh"))   po.mOscBWh   = (server.arg("p_mOscBWh").toInt() != 0);
+    if (server.hasArg("p_mLfoAmt"))   po.mLfoAmt   = static_cast<uint8_t>(constrain(server.arg("p_mLfoAmt").toInt(), 0, 100));
+    if (server.hasArg("p_mLfoWh"))    po.mLfoWh    = (server.arg("p_mLfoWh").toInt() != 0);
+    if (server.hasArg("p_dAFreq"))    po.dAFreq    = static_cast<uint8_t>(constrain(server.arg("p_dAFreq").toInt(), 0, 2));
+    if (server.hasArg("p_dAPw"))      po.dAPw      = static_cast<uint8_t>(constrain(server.arg("p_dAPw").toInt(), 0, 2));
+    if (server.hasArg("p_dBFreq"))    po.dBFreq    = static_cast<uint8_t>(constrain(server.arg("p_dBFreq").toInt(), 0, 2));
+    if (server.hasArg("p_dBPw"))      po.dBPw      = static_cast<uint8_t>(constrain(server.arg("p_dBPw").toInt(), 0, 2));
+    if (server.hasArg("p_dFilt"))     po.dFilt     = static_cast<uint8_t>(constrain(server.arg("p_dFilt").toInt(), 0, 2));
+    if (server.hasArg("p_aFreq"))     po.aFreq     = static_cast<int16_t>(constrain(server.arg("p_aFreq").toInt(), -1200, 1200));
+    if (server.hasArg("p_aOct"))      po.aOct      = static_cast<uint8_t>(constrain(server.arg("p_aOct").toInt(), 0, 3));
+    if (server.hasArg("p_aSaw"))      po.aSaw      = (server.arg("p_aSaw").toInt() != 0);
+    if (server.hasArg("p_aPulse"))    po.aPulse    = (server.arg("p_aPulse").toInt() != 0);
+    if (server.hasArg("p_aPw"))       po.aPw       = static_cast<uint8_t>(constrain(server.arg("p_aPw").toInt(), 0, 100));
+    if (server.hasArg("p_sync"))      po.sync      = (server.arg("p_sync").toInt() != 0);
+    if (server.hasArg("p_bFreq"))     po.bFreq     = static_cast<int16_t>(constrain(server.arg("p_bFreq").toInt(), -1200, 1200));
+    if (server.hasArg("p_bOct"))      po.bOct      = static_cast<uint8_t>(constrain(server.arg("p_bOct").toInt(), 0, 3));
+    if (server.hasArg("p_bSaw"))      po.bSaw      = (server.arg("p_bSaw").toInt() != 0);
+    if (server.hasArg("p_bTri"))      po.bTri      = (server.arg("p_bTri").toInt() != 0);
+    if (server.hasArg("p_bPulse"))    po.bPulse    = (server.arg("p_bPulse").toInt() != 0);
+    if (server.hasArg("p_bPw"))       po.bPw       = static_cast<uint8_t>(constrain(server.arg("p_bPw").toInt(), 0, 100));
+    if (server.hasArg("p_bLoFreq"))   po.bLoFreq   = (server.arg("p_bLoFreq").toInt() != 0);
+    if (server.hasArg("p_bKybd"))     po.bKybd     = (server.arg("p_bKybd").toInt() != 0);
+    if (server.hasArg("p_lfoRate"))   po.lfoRate   = constrain(server.arg("p_lfoRate").toFloat(), 0.1f, 25.0f);
+    if (server.hasArg("p_lfoSaw"))    po.lfoSaw    = (server.arg("p_lfoSaw").toInt() != 0);
+    if (server.hasArg("p_lfoTri"))    po.lfoTri    = (server.arg("p_lfoTri").toInt() != 0);
+    if (server.hasArg("p_lfoSqr"))    po.lfoSqr    = (server.arg("p_lfoSqr").toInt() != 0);
+    if (server.hasArg("p_mixA"))      po.mixA      = static_cast<uint8_t>(constrain(server.arg("p_mixA").toInt(), 0, 100));
+    if (server.hasArg("p_mixB"))      po.mixB      = static_cast<uint8_t>(constrain(server.arg("p_mixB").toInt(), 0, 100));
+    if (server.hasArg("p_mixNoise"))  po.mixNoise  = static_cast<uint8_t>(constrain(server.arg("p_mixNoise").toInt(), 0, 100));
+    if (server.hasArg("p_glide"))     po.glide     = static_cast<uint16_t>(constrain(server.arg("p_glide").toInt(), 0, 600));
+    if (server.hasArg("p_autoGlide")) po.autoGlide = (server.arg("p_autoGlide").toInt() != 0);
+    if (server.hasArg("p_retrig"))    po.retrig    = (server.arg("p_retrig").toInt() != 0);
+    if (server.hasArg("p_repeat"))    po.repeat    = (server.arg("p_repeat").toInt() != 0);
+    if (server.hasArg("p_drone"))     po.drone     = (server.arg("p_drone").toInt() != 0);
+    if (server.hasArg("p_cut"))       po.cut       = constrain(server.arg("p_cut").toFloat(), 30.0f, 15000.0f);
+    if (server.hasArg("p_res"))       po.res       = static_cast<uint8_t>(constrain(server.arg("p_res").toInt(), 0, 100));
+    if (server.hasArg("p_envAmt"))    po.envAmt    = static_cast<uint8_t>(constrain(server.arg("p_envAmt").toInt(), 0, 100));
+    if (server.hasArg("p_kybd"))      po.kybd      = static_cast<uint8_t>(constrain(server.arg("p_kybd").toInt(), 0, 100));
+    if (server.hasArg("p_fA"))        po.fA        = static_cast<uint16_t>(constrain(server.arg("p_fA").toInt(), 2, 2000));
+    if (server.hasArg("p_fD"))        po.fD        = static_cast<uint16_t>(constrain(server.arg("p_fD").toInt(), 15, 3000));
+    if (server.hasArg("p_fS"))        po.fS        = static_cast<uint8_t>(constrain(server.arg("p_fS").toInt(), 0, 100));
+    if (server.hasArg("p_fR"))        po.fR        = static_cast<uint16_t>(constrain(server.arg("p_fR").toInt(), 15, 3000));
+    if (server.hasArg("p_aA"))        po.aA        = static_cast<uint16_t>(constrain(server.arg("p_aA").toInt(), 2, 2000));
+    if (server.hasArg("p_aD"))        po.aD        = static_cast<uint16_t>(constrain(server.arg("p_aD").toInt(), 15, 3000));
+    if (server.hasArg("p_aS"))        po.aS        = static_cast<uint8_t>(constrain(server.arg("p_aS").toInt(), 0, 100));
+    if (server.hasArg("p_aR"))        po.aR        = static_cast<uint16_t>(constrain(server.arg("p_aR").toInt(), 15, 3000));
+    if (server.hasArg("p_vol"))       po.vol       = static_cast<uint8_t>(constrain(server.arg("p_vol").toInt(), 0, 100));
+    if (server.hasArg("p_tune"))      po.tune      = static_cast<int8_t>(constrain(server.arg("p_tune").toInt(), -100, 100));
+
     // --- TB-303 ---
     if (server.hasArg("tbWave"))    p.tb.square = (server.arg("tbWave") == "square");
     if (server.hasArg("tb_tune"))   p.tb.tune   = static_cast<int8_t>(constrain(server.arg("tb_tune").toInt(), -12, 12));
@@ -766,6 +822,11 @@ void handleTrSync() {
                 tr.tone  = static_cast<uint8_t>(constrain(tok.substring(p1 + 1, p2).toInt(), 0, 100));
                 tr.decay = static_cast<uint8_t>(constrain(tok.substring(p2 + 1, p3).toInt(), 0, 100));
                 String pat = tok.substring(p3 + 1);
+                int p4 = pat.indexOf('.');
+                if (p4 >= 0) {
+                    tr.alt = (pat.substring(p4 + 1).toInt() != 0);
+                    pat = pat.substring(0, p4);
+                }
                 for (int s = 0; s < 16 && s < static_cast<int>(pat.length()); ++s) {
                     char ch = pat[s];
                     tr.pat[s] = (ch == '2') ? 2 : ((ch == '1') ? 1 : 0);

@@ -11,7 +11,8 @@ enum SynthEngine : uint8_t {
     ENGINE_STYLO   = 0,
     ENGINE_MOOG    = 1,
     ENGINE_JUNO    = 2,
-    ENGINE_ODYSSEY = 3
+    ENGINE_ODYSSEY = 3,
+    ENGINE_PROONE  = 4
 };
 
 enum OscWave : uint8_t {
@@ -192,6 +193,69 @@ struct OdysseyParams {
     uint8_t  s = 25;
 };
 
+// --- Sequential Circuits Pro-One (CEM3340 + CEM3320 + Matrice 2 bus DIRECT/WHEEL · défaut = Vince Bass) ---
+struct ProOneParams {
+    // Matrice de Modulation : 3 sources (Amount + DIRECT/WHEEL) -> 5 destinations (0=OFF, 1=DIR, 2=WH)
+    uint8_t  mFilAmt = 0;   bool mFilWh = false;
+    uint8_t  mOscBAmt = 0;  bool mOscBWh = false;
+    uint8_t  mLfoAmt = 18;  bool mLfoWh = true;
+    uint8_t  dAFreq = 2;    // 0=OFF, 1=DIR, 2=WH
+    uint8_t  dAPw   = 0;
+    uint8_t  dBFreq = 0;
+    uint8_t  dBPw   = 0;
+    uint8_t  dFilt  = 0;
+
+    // Oscillator A (CEM3340 : Saw + Pulse cumulables, Sync <- Osc B)
+    int16_t  aFreq = 0;     // -1200..+1200 ct
+    uint8_t  aOct  = 0;     // 0=16'(-1), 1=8'(0), 2=4'(+1), 3=2'(+2)
+    bool     aSaw  = true;
+    bool     aPulse = true;
+    uint8_t  aPw   = 25;    // 0..100 (50% -> 6% duty)
+    bool     sync  = false; // Hard Sync : Osc A verrouillé sur Osc B
+
+    // Oscillator B (CEM3340 : Saw + Tri + Pulse cumulables, Lo Freq, Kybd)
+    int16_t  bFreq = 8;     // -1200..+1200 ct
+    uint8_t  bOct  = 0;     // 0..3
+    bool     bSaw  = true;
+    bool     bTri  = false;
+    bool     bPulse = false;
+    uint8_t  bPw   = 0;
+    bool     bLoFreq = false;
+    bool     bKybd   = true;
+
+    // LFO / Clock (formes d'onde cumulables)
+    float    lfoRate = 5.2f;
+    bool     lfoSaw = false;
+    bool     lfoTri = true;
+    bool     lfoSqr = false;
+
+    // Mixer
+    uint8_t  mixA = 90;
+    uint8_t  mixB = 80;
+    uint8_t  mixNoise = 0;
+
+    // Glide & Mode
+    uint16_t glide = 18;    // ms
+    bool     autoGlide = true;
+    bool     retrig = false;
+    bool     repeat = false;
+    bool     drone  = false;
+
+    // Filter CEM3320 24 dB/oct + ADSR dédié
+    float    cut = 460.0f;  // 30..15000 Hz
+    uint8_t  res = 36;      // 0..100
+    uint8_t  envAmt = 74;   // 0..100
+    uint8_t  kybd = 65;     // 0..100
+    uint16_t fA = 4, fD = 220, fR = 140;
+    uint8_t  fS = 18;
+
+    // Amplifier ADSR + Master
+    uint16_t aA = 4, aD = 260, aR = 120;
+    uint8_t  aS = 65;
+    uint8_t  vol = 88;      // 0..100
+    int8_t   tune = 0;      // -100..+100 ct
+};
+
 // --- TB-303 Acid Bass Line ---
 struct TbStep {
     uint8_t note;   // 0=Rest, 1=C .. 13=C2
@@ -219,11 +283,11 @@ struct TbParams {
     };
 };
 
-// --- TR-808 / TR-909 Rhythm Composer (10 instruments × 16 pas) ---
+// --- TR-808 / TR-909 Rhythm Composer (11 instruments × 16 pas + 5 switchs alt Conga/Claves/Maracas) ---
 enum TrInstrument : uint8_t {
     TR_BD = 0, TR_SD = 1, TR_LT = 2, TR_MT = 3, TR_HT = 4,
-    TR_CP = 5, TR_CB = 6, TR_CY = 7, TR_OH = 8, TR_CH = 9,
-    TR_NUM_TRACKS = 10
+    TR_RS = 5, TR_CP = 6, TR_CB = 7, TR_CY = 8, TR_OH = 9, TR_CH = 10,
+    TR_NUM_TRACKS = 11
 };
 
 struct TrTrack {
@@ -231,6 +295,7 @@ struct TrTrack {
     uint8_t tone;
     uint8_t decay;
     uint8_t pat[16]; // 0=OFF, 1=ON, 2=ACCENT
+    bool    alt = false; // Voix haute 808 : LC, MC, HC, Claves, Maracas
 };
 
 struct TrParams {
@@ -239,16 +304,17 @@ struct TrParams {
     uint8_t shuffle = 0;          // 0..60
     uint8_t accent = 65;          // 0..100
     TrTrack tracks[TR_NUM_TRACKS] = {
-        {90,50,55, {2,0,0,0, 0,0,1,0, 2,0,0,0, 0,0,0,0}}, // BD
-        {85,55,45, {0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0}}, // SD
-        {75,35,45, {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,1}}, // LT
-        {75,55,42, {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,1,0}}, // MT
-        {75,75,38, {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,1,0,0}}, // HT
-        {80,60,40, {0,0,0,0, 1,0,0,0, 0,0,0,0, 2,0,0,0}}, // CP
-        {70,55,35, {0,0,1,0, 0,0,0,0, 0,0,1,0, 0,1,0,0}}, // CB / RS
-        {65,60,65, {1,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0}}, // CY / Crash
-        {65,65,55, {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,1,0}}, // OH
-        {75,70,25, {2,0,1,0, 2,0,1,0, 2,0,1,0, 2,0,0,1}}  // CH
+        {90,50,55, {2,0,0,0, 0,0,1,0, 2,0,0,0, 0,0,0,0}, false}, // BD
+        {85,55,45, {0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0}, false}, // SD
+        {75,35,45, {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,1}, false}, // LT / Low Conga
+        {75,55,42, {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,1,0}, false}, // MT / Mid Conga
+        {75,75,38, {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,1,0,0}, false}, // HT / Hi Conga
+        {72,55,30, {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0}, false}, // RS / Claves
+        {80,60,40, {0,0,0,0, 1,0,0,0, 0,0,0,0, 2,0,0,0}, false}, // CP / Maracas
+        {70,55,35, {0,0,1,0, 0,0,0,0, 0,0,1,0, 0,1,0,0}, false}, // CB
+        {65,60,65, {1,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0}, false}, // CY / Crash
+        {65,65,55, {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,1,0}, false}, // OH
+        {75,70,25, {2,0,1,0, 2,0,1,0, 2,0,1,0, 2,0,0,1}, false}  // CH
     };
 };
 
@@ -312,6 +378,7 @@ struct StudioParams {
     MoogParams    moog;
     JunoParams    juno;
     OdysseyParams odyssey;
+    ProOneParams  proone;
     TbParams      tb;
     TrParams      tr;
     ArpModParams  arpMod;

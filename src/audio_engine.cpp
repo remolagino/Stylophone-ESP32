@@ -653,6 +653,202 @@ struct OdysseyState {
     }
 } s_odyssey;
 
+// --- Synthé 5 : Sequential Circuits Pro-One (CEM3340 + CEM3320 + Matrice 2 bus DIRECT/WHEEL, zéro libm/__divsf3) ---
+struct ProOneBlockCoefs {
+    float fAtk, fDec, fRel, aAtk, aDec, aRel;
+    float glideCR, lfoDtCR;
+    float aMult, bMult, bLfHz, tuneMult;
+    float gA, gB, gN, volGain;
+    float mFil, mOscB, mLfo;
+};
+
+struct ProOneState {
+    PolyBlepOsc oscA, oscB, lfo;
+    LadderFilter vcf;
+    AdsrEnv fEnv, aEnv;
+    float baseHz = 220.0f, targetHz = 220.0f;
+    float curVca = 0.0f, curDutyA = 0.5f, curDutyB = 0.5f;
+    float curDirBus = 0.0f, curWhBus = 0.0f;
+    float aModOscB = 0.0f, filtModOscB = 0.0f;
+    bool  gate = false, prevGate = false;
+
+    void noteOn(float hz, bool legato, const ProOneParams& po) {
+        bool wasGate = gate;
+        targetHz = hz;
+        bool doGlide = (po.glide > 2) && (!po.autoGlide || (legato && wasGate));
+        if (!doGlide) baseHz = hz;
+        if (!legato || !wasGate || po.retrig) {
+            fEnv.gateOn(true);
+            aEnv.gateOn(true);
+        }
+        gate = true;
+        prevGate = true;
+    }
+
+    void noteOff(const ProOneParams& po) {
+        gate = false;
+        if (!po.drone && !po.repeat) {
+            fEnv.gateOff();
+            aEnv.gateOff();
+        }
+    }
+
+    inline bool isActive(const ProOneParams& po) const {
+        return aEnv.stage != AdsrEnv::IDLE || po.drone || po.repeat;
+    }
+
+    void prepareBlock(const StudioParams& p, ProOneBlockCoefs& c) {
+        const ProOneParams& po = p.proone;
+        c.fAtk = fastInv(clampf(po.fA, 1.5f, 3000.0f) * (0.001f * CTRL_RATE));
+        c.fDec = decayCoefMsCR(po.fD, 3.5f);
+        c.fRel = decayCoefMsCR(po.fR, 4.5f);
+        c.aAtk = fastInv(clampf(po.aA, 1.5f, 3000.0f) * (0.001f * CTRL_RATE));
+        c.aDec = decayCoefMsCR(po.aD, 3.5f);
+        c.aRel = decayCoefMsCR(po.aR, 4.5f);
+        c.glideCR = (po.glide <= 2) ? 1.0f : (1.0f - decayCoefMsCR(po.glide, 3.0f));
+        c.lfoDtCR = clampf(clampf(po.lfoRate, 0.1f, 25.0f) * INV_CR, 0.0f, 0.45f);
+
+        float octA = static_cast<float>(static_cast<int>(po.aOct) - 1);
+        float octB = static_cast<float>(static_cast<int>(po.bOct) - 1);
+        c.tuneMult = fastPow2(static_cast<float>(po.tune) * (1.0f / 1200.0f));
+        c.aMult    = fastPow2(octA + static_cast<float>(po.aFreq) * (1.0f / 1200.0f));
+        c.bMult    = fastPow2(octB + static_cast<float>(po.bFreq) * (1.0f / 1200.0f));
+        c.bLfHz    = clampf(2.5f * fastPow2((static_cast<float>(po.bOct) - 1.0f) + static_cast<float>(po.bFreq) * (1.0f / 600.0f)), 0.15f, 32.0f);
+
+        float sum = (po.mixA + po.mixB + po.mixNoise) * 0.01f;
+        float norm = 0.68f * fastInv(maxf(0.85f, fastSqrt(sum)));
+        c.gA = po.mixA * 0.01f * norm;
+        c.gB = po.mixB * 0.01f * norm;
+        c.gN = po.mixNoise * 0.01f * norm * 0.55f;
+        c.volGain = (po.vol * 0.01f) * 0.36f;
+
+        c.mFil  = po.mFilAmt  * 0.01f;
+        c.mOscB = po.mOscBAmt * 0.01f;
+        c.mLfo  = po.mLfoAmt  * 0.01f;
+    }
+
+    inline void updateCR(const StudioParams& p, const ProOneBlockCoefs& c) {
+        const ProOneParams& po = p.proone;
+        if (!isActive(po)) { curVca = 0.0f; return; }
+
+        // LFO cumulable (Saw + Tri + Square) + Mode REPEAT (LFO retrig enveloppes)
+        float prevLfo = lfo.phase;
+        lfo.phase += c.lfoDtCR;
+        bool lfoRise = false;
+        if (lfo.phase >= 1.0f) { lfo.phase -= 1.0f; lfoRise = true; }
+        bool lfoFall = (prevLfo < 0.5f && lfo.phase >= 0.5f);
+
+        if (po.repeat && !po.drone) {
+            if (lfoRise) { fEnv.gateOn(true); aEnv.gateOn(true); }
+            if (lfoFall && !gate) { fEnv.gateOff(); aEnv.gateOff(); }
+        }
+        if (po.drone && aEnv.stage == AdsrEnv::IDLE) {
+            fEnv.gateOn(false);
+            aEnv.gateOn(false);
+        }
+
+        float lfoSig = 0.0f;
+        int lfoCnt = 0;
+        if (po.lfoSaw) { lfoSig += (2.0f * lfo.phase - 1.0f); ++lfoCnt; }
+        if (po.lfoTri) { float t = (lfo.phase < 0.5f) ? (4.0f * lfo.phase - 1.0f) : (3.0f - 4.0f * lfo.phase); lfoSig += t; ++lfoCnt; }
+        if (po.lfoSqr) { lfoSig += (lfo.phase < 0.5f ? 1.0f : -1.0f); ++lfoCnt; }
+        if (lfoCnt > 1) lfoSig *= fastInv(static_cast<float>(lfoCnt));
+
+        float eF = fEnv.stepCR(c.fAtk, c.fDec, po.fS * 0.01f, c.fRel);
+        float eA = po.drone ? maxf(0.85f, aEnv.stepCR(c.aAtk, c.aDec, po.aS * 0.01f, c.aRel))
+                            : aEnv.stepCR(c.aAtk, c.aDec, po.aS * 0.01f, c.aRel);
+        curVca = eA * c.volGain;
+        if (curVca <= 0.0001f) return;
+
+        baseHz += (targetHz - baseHz) * c.glideCR;
+
+        // Matrice de Modulation 2 bus (DIRECT + WHEEL * modWheel)
+        float wh = clampf(p.modWheel, 0.0f, 1.0f);
+        float dirBus = 0.0f, whBus = 0.0f;
+        if (!po.mFilWh) dirBus += eF * c.mFil; else whBus += eF * c.mFil;
+        if (!po.mLfoWh) dirBus += lfoSig * c.mLfo; else whBus += lfoSig * c.mLfo;
+        // Contribution LF d'Osc B dans les bus (si Osc B est en audio-rate, Poly-Mod géré dans stepAudio !)
+        float oscBScale = c.mOscB * (po.mOscBWh ? wh : 1.0f);
+        if (po.bLoFreq) {
+            float bLfSig = (oscB.phase < 0.5f) ? (4.0f * oscB.phase - 1.0f) : (3.0f - 4.0f * oscB.phase);
+            if (!po.mOscBWh) dirBus += bLfSig * c.mOscB; else whBus += bLfSig * c.mOscB;
+            aModOscB = 0.0f;
+            filtModOscB = 0.0f;
+        } else {
+            bool destA = (po.dAFreq == (po.mOscBWh ? 2 : 1));
+            bool destF = (po.dFilt  == (po.mOscBWh ? 2 : 1));
+            aModOscB    = destA ? (oscBScale * 1.45f) : 0.0f;
+            filtModOscB = destF ? (oscBScale * 0.45f) : 0.0f;
+        }
+        whBus *= wh;
+        curDirBus = dirBus;
+        curWhBus  = whBus;
+
+        auto destVal = [&](uint8_t d) -> float {
+            return (d == 1) ? dirBus : ((d == 2) ? whBus : 0.0f);
+        };
+
+        float bend = fastPow2(p.pitchBend * (2.0f / 12.0f)) * c.tuneMult;
+        float aMod = destVal(po.dAFreq);
+        float bMod = destVal(po.dBFreq);
+        float aOctMod = aMod * (po.sync ? 2.5f : 1.0f);
+        float aHz = baseHz * c.aMult * bend * ((aOctMod != 0.0f) ? fastPow2(aOctMod) : 1.0f);
+        float bHz = (po.bLoFreq ? c.bLfHz : ((po.bKybd ? baseHz : 220.0f) * c.bMult * bend))
+                  * ((bMod != 0.0f) ? fastPow2(bMod) : 1.0f);
+        oscA.setFreq(aHz);
+        oscB.setFreq(bHz);
+
+        curDutyA = clampf(0.50f - po.aPw * 0.0044f + destVal(po.dAPw) * 0.42f, 0.05f, 0.95f);
+        curDutyB = clampf(0.50f - po.bPw * 0.0044f + destVal(po.dBPw) * 0.42f, 0.05f, 0.95f);
+
+        // Filtre CEM3320 24 dB/oct : Cutoff + Kybd + Filter ADSR + Matrice FILTER
+        float cut = po.cut;
+        if (po.kybd > 0) cut *= fastPow2((po.kybd * 0.01f) * fastLog2(baseHz * (1.0f / 220.0f)));
+        cut += (po.envAmt * 0.01f) * eF * 9200.0f;
+        float fMod = destVal(po.dFilt);
+        if (fMod != 0.0f) cut *= fastPow2(fMod * 2.5f);
+        cut = clampf(cut, 28.0f, 15500.0f);
+        vcf.setCoefs(cut, po.res * 0.01f);
+    }
+
+    inline float stepAudio(const ProOneParams& po, const ProOneBlockCoefs& c) {
+        if (curVca <= 0.0001f) return 0.0f;
+
+        // Osc B maître pour Hard Sync (Pro-One synchronise Osc A sur Osc B !)
+        bool wrapB = (oscB.phase + oscB.dt) >= 1.0f;
+        float sB = 0.0f;
+        int cntB = 0;
+        if (po.bSaw)   { sB += oscB.renderSawFast(); ++cntB; }
+        else           { oscB.phase += oscB.dt; if (oscB.phase >= 1.0f) oscB.phase -= 1.0f; }
+        float phB = oscB.phase;
+        if (po.bTri)   { sB += (phB < 0.5f) ? (4.0f * phB - 1.0f) : (3.0f - 4.0f * phB); ++cntB; }
+        if (po.bPulse) { sB += (phB < curDutyB) ? 1.0f : -1.0f; ++cntB; }
+        if (cntB > 1) sB *= (cntB == 2) ? 0.65f : 0.48f;
+
+        // Poly-Mod audio-rate : Osc B -> Osc A Freq
+        float savedDtA = oscA.dt;
+        if (aModOscB != 0.0f) {
+            oscA.dt = clampf(savedDtA * (1.0f + sB * aModOscB), 1e-5f, 0.45f);
+        }
+        if (po.sync && wrapB) oscA.phase = 0.0f;
+
+        float sA = 0.0f;
+        int cntA = 0;
+        if (po.aSaw)   { sA += oscA.renderSawFast(); ++cntA; }
+        else           { oscA.phase += oscA.dt; if (oscA.phase >= 1.0f) oscA.phase -= 1.0f; }
+        if (po.aPulse) { sA += (oscA.phase < curDutyA) ? 1.0f : -1.0f; ++cntA; }
+        if (cntA > 1) sA *= 0.65f;
+        oscA.dt = savedDtA;
+
+        float nSig = (c.gN > 0.0f) ? s_noise.white() : 0.0f;
+        float mix = sA * c.gA + sB * c.gB + nSig * c.gN;
+        if (filtModOscB != 0.0f) mix += sB * filtModOscB * 0.25f;
+        // Caractère chaud & punchy CEM3320
+        float filt = vcf.processLPFast(fastTanh(mix * 1.25f));
+        return filt * curVca;
+    }
+} s_proone;
+
 // --- TB-303 Acid Bass Line (Control Rate 5.5 kHz + Audio Rate 44.1 kHz) ---
 struct Tb303State {
     PolyBlepOsc osc;
@@ -710,7 +906,7 @@ struct Tb303State {
 
 // --- TR-808 / TR-909 Rhythm Composer (Filtre SVF précalculé 1× dans trig() -> 10 cycles/sample !) ---
 struct DrumVoice {
-    bool    active = false, is909 = false;
+    bool    active = false, is909 = false, alt = false;
     uint8_t type = 0;
     int     sampLeft = 0, sampAge = 0;
     float   env = 0.0f, envCoef = 0.999f;
@@ -731,7 +927,7 @@ struct DrumVoice {
         float accMult = isAcc ? (1.0f + (accPct * 0.01f) * 0.72f) : 0.85f;
         amp = (tr.level * 0.01f) * 1.15f * accMult;
         if (amp <= 0.005f) return;
-        active = true; is909 = model909;
+        active = true; is909 = model909; alt = tr.alt;
         type = static_cast<uint8_t>(inst);
         float tone = tr.tone * 0.01f;
         decay = tr.decay * 0.01f;
@@ -743,47 +939,86 @@ struct DrumVoice {
         float dur = 0.15f;
         switch (inst) {
             case TR_BD:
-                dur = is909 ? (0.16f + decay * 0.32f) : (0.25f + decay * 0.65f);
-                fStart = is909 ? (170.0f + tone * 110.0f) : (125.0f + tone * 65.0f);
-                fEnd   = is909 ? (46.0f + tone * 16.0f)   : (38.0f + tone * 18.0f);
-                pitchCoef = decayCoefMsSR(is909 ? 55.0f : 95.0f, 4.0f);
-                if (is909) filt.setCoefs(2200.0f, 1.5f);
+                dur = is909 ? (0.18f + decay * 0.34f) : (0.18f + decay * 0.68f);
+                fStart = is909 ? (230.0f + tone * 130.0f) : (122.0f + tone * 55.0f);
+                fEnd   = is909 ? (54.0f + tone * 20.0f)   : (42.0f + tone * 18.0f);
+                pitchCoef = decayCoefMsSR(is909 ? 52.0f : 85.0f, 4.0f);
+                if (is909) filt.setCoefs(2400.0f, 1.5f);
                 break;
             case TR_SD:
-                dur = 0.14f + decay * 0.26f;
-                dt1 = ((is909 ? 210.0f : 185.0f) + tone * 60.0f) * INV_SR;
-                dt2 = (328.0f + tone * 95.0f) * INV_SR;
-                pitchCoef = decayCoefMsSR(45.0f, 1.0f);
-                filt.setCoefs(is909 ? 1400.0f : 1100.0f, 0.9f);
+                dur = 0.10f + decay * 0.22f;
+                dt1 = ((is909 ? 215.0f : 172.0f) + (tone - 0.5f) * 70.0f) * INV_SR;
+                dt2 = ((is909 ? 323.0f : 345.0f) + (tone - 0.5f) * 110.0f) * INV_SR;
+                pitchCoef = decayCoefMsSR(42.0f, 1.0f);
+                filt.setCoefs(is909 ? 1900.0f : 1450.0f, 0.9f);
                 break;
             case TR_LT: case TR_MT: case TR_HT:
-                dur = 0.15f + decay * 0.28f;
-                fStart = (inst == TR_LT) ? (72.0f + tone * 45.0f)
-                       : ((inst == TR_MT) ? (120.0f + tone * 55.0f) : (185.0f + tone * 75.0f));
-                pitchCoef = decayCoefMsSR(60.0f, 1.0f);
+                if (alt) {
+                    // Calibré FFT TR-808 Congas : LC 194 Hz, MC 258 Hz, HC 388 Hz
+                    dur = ((inst == TR_LT) ? 0.16f : 0.10f) + decay * 0.18f;
+                    fStart = ((inst == TR_LT) ? 194.0f : ((inst == TR_MT) ? 258.0f : 388.0f)) * (0.78f + tone * 0.44f);
+                    pitchCoef = decayCoefMsSR(38.0f, 1.0f);
+                } else {
+                    // Calibré FFT : 808 Toms = 86 / 129 / 172 Hz | 909 Toms = 129 / 151 / 194 Hz
+                    dur = ((inst == TR_LT) ? 0.18f : 0.11f) + decay * 0.24f;
+                    float base = (inst == TR_LT) ? (is909 ? 129.0f : 86.0f)
+                               : ((inst == TR_MT) ? (is909 ? 151.0f : 129.0f) : (is909 ? 194.0f : 172.0f));
+                    fStart = base * (0.76f + tone * 0.48f);
+                    pitchCoef = decayCoefMsSR(55.0f, 1.0f);
+                }
+                break;
+            case TR_RS:
+                if (alt && !is909) {
+                    // Calibré FFT TR-808 Claves : 2412 Hz boisé sec
+                    dur = 0.048f + decay * 0.036f;
+                    dt1 = (2412.0f * (0.88f + tone * 0.24f)) * INV_SR;
+                } else if (is909) {
+                    // Calibré A/B TR-909 Rim Shot (RIM127.WAV) : 215 Hz + 452 Hz, T-20dB 29 ms
+                    dur = 0.032f + decay * 0.020f;
+                    dt1 = 215.0f * INV_SR;
+                    dt2 = 452.0f * INV_SR;
+                    filt.setCoefs(2400.0f, 0.8f);
+                } else {
+                    // Calibré exact sur RS.WAV : 474 Hz (0 dB) + 1723 Hz (-6 dB), decay 14..26 ms
+                    dur = 0.014f + decay * 0.014f;
+                    dt1 = (474.0f * (0.85f + tone * 0.30f)) * INV_SR;
+                    dt2 = (1723.0f * (0.85f + tone * 0.30f)) * INV_SR;
+                    filt.setCoefs(3200.0f, 0.8f);
+                }
                 break;
             case TR_CP:
-                dur = 0.14f + decay * 0.22f;
-                filt.setCoefs(1150.0f + tone * 500.0f, 1.8f);
+                if (alt) {
+                    // Calibré FFT TR-808 Maracas : Cent 11.3 kHz, T-20dB 29 ms
+                    dur = 0.036f + decay * 0.042f;
+                    filt.setCoefs(7800.0f + tone * 2400.0f, 1.3f);
+                } else {
+                    dur = (is909 ? 0.075f : 0.11f) + decay * 0.18f;
+                    filt.setCoefs(is909 ? 1180.0f : 1280.0f, 1.7f);
+                }
                 break;
             case TR_CB:
-                dur = is909 ? 0.055f : (0.14f + decay * 0.22f);
                 if (is909) {
-                    dt1 = (480.0f + tone * 140.0f) * INV_SR;
-                    dt2 = (1650.0f + tone * 300.0f) * INV_SR;
+                    // Calibré FFT TR-909 Ride : cloche métallique 5.1 kHz / 11.8 kHz, decay ~480 ms
+                    dur = 0.42f + decay * 0.78f;
+                    dt1 = (315.0f + tone * 70.0f) * INV_SR;
+                    dt2 = (512.0f + tone * 110.0f) * INV_SR;
+                    dt3 = (812.0f + tone * 140.0f) * INV_SR;
+                    filt.setCoefs(5200.0f + tone * 1800.0f, 2.0f);
                 } else {
-                    dt1 = (540.0f + tone * 40.0f) * INV_SR;
-                    dt2 = (800.0f + tone * 60.0f) * INV_SR;
-                    filt.setCoefs(900.0f, 2.2f);
+                    // Calibré FFT TR-808 Cowbell : exactement 560 Hz + 818 Hz, T-20dB 79 ms
+                    dur = 0.085f + decay * 0.28f;
+                    dt1 = (560.0f * (0.88f + tone * 0.24f)) * INV_SR;
+                    dt2 = (818.0f * (0.88f + tone * 0.24f)) * INV_SR;
+                    filt.setCoefs(880.0f, 2.1f);
                 }
                 break;
             case TR_CY: case TR_OH: case TR_CH:
-                dur = (inst == TR_CY) ? (0.35f + decay * 0.85f)
-                    : ((inst == TR_OH) ? (0.18f + decay * 0.42f) : (0.03f + decay * 0.06f));
+                dur = (inst == TR_CY) ? ((is909 ? 0.52f : 0.42f) + decay * 1.05f)
+                    : ((inst == TR_OH) ? (0.16f + decay * 0.38f) : (0.045f + decay * 0.075f));
                 dt1 = (315.0f + tone * 60.0f) * INV_SR;
                 dt2 = (468.0f + tone * 90.0f) * INV_SR;
                 dt3 = (742.0f + tone * 130.0f) * INV_SR;
-                filt.setCoefs((inst == TR_CY) ? (4200.0f + tone * 1800.0f) : (6800.0f + tone * 2200.0f), 1.2f);
+                filt.setCoefs((inst == TR_CY) ? (4800.0f + tone * 1800.0f) : ((is909 ? 7400.0f : 6700.0f) + (tone - 0.5f) * 1800.0f), 1.6f);
                 break;
             default: break;
         }
@@ -819,19 +1054,45 @@ struct DrumVoice {
             filt.processFast(s_noise.white(), lp, bp, hp);
             out = body * curPitch + hp * curEnv * (0.35f + decay * 0.60f);
         } else if (type == TR_LT || type == TR_MT || type == TR_HT) {
-            float f = fStart * (0.65f + 0.65f * curPitch);
+            float f = alt ? (fStart * (0.86f + 0.34f * curPitch)) : (fStart * (0.65f + 0.65f * curPitch));
             phase1 += f * INV_SR; if (phase1 >= 1.0f) phase1 -= 1.0f;
-            out = fastSin01(phase1) * curEnv * 0.78f;
+            out = fastSin01(phase1) * curEnv * (alt ? 0.85f : 0.78f);
+        } else if (type == TR_RS) {
+            phase1 += dt1; if (phase1 >= 1.0f) phase1 -= 1.0f;
+            if (alt) {
+                // Claves 808
+                out = fastSin01(phase1) * curEnv * 0.92f;
+            } else {
+                // Rim Shot calibré RS.WAV : 474 Hz dominant + 1723 Hz (-6 dB) -> saturation douce
+                phase2 += dt2; if (phase2 >= 1.0f) phase2 -= 1.0f;
+                float raw = fastTanh((fastSin01(phase1) + fastSin01(phase2) * 0.50f) * 1.6f);
+                float lp, bp, hp;
+                filt.processFast(raw, lp, bp, hp);
+                out = lp * curEnv * 1.35f;
+            }
         } else if (type == TR_CP) {
-            float burst = (sampAge < 1400) ? (((sampAge & 511) < 180) ? 1.0f : 0.25f) : curEnv;
             float lp, bp, hp;
             filt.processFast(s_noise.white(), lp, bp, hp);
-            out = bp * burst * 0.95f;
+            if (alt) {
+                // Maracas 808 : petite rampe d'attaque 6 ms (260 samples) puis décroissance nette, gain compensé pour HPF 7.8 kHz
+                float atk = (sampAge < 260) ? (sampAge * (1.0f / 260.0f)) : 1.0f;
+                out = hp * curEnv * atk * 1.95f;
+            } else {
+                float burst = (sampAge < 1400) ? (((sampAge & 511) < 180) ? 1.0f : 0.25f) : curEnv;
+                out = bp * burst * 1.65f;
+            }
         } else if (type == TR_CB) {
             phase1 += dt1; if (phase1 >= 1.0f) phase1 -= 1.0f;
             phase2 += dt2; if (phase2 >= 1.0f) phase2 -= 1.0f;
             if (is909) {
-                out = (((phase1 < 0.5f) ? 1.0f : -1.0f) * 0.45f + fastSin01(phase2) * 0.55f) * curEnv * 0.85f;
+                // Ride 909 métallique
+                phase3 += dt3; if (phase3 >= 1.0f) phase3 -= 1.0f;
+                float metal = ((phase1 < 0.5f) ? 0.33f : -0.33f)
+                            + ((phase2 < 0.5f) ? 0.33f : -0.33f)
+                            + ((phase3 < 0.5f) ? 0.33f : -0.33f);
+                float lp, bp, hp;
+                filt.processFast(metal * 0.60f + s_noise.white() * 0.40f, lp, bp, hp);
+                out = (hp * 0.70f + bp * 0.45f) * curEnv * 0.92f;
             } else {
                 float sq = ((phase1 < 0.5f) ? 0.5f : -0.5f) + ((phase2 < 0.5f) ? 0.5f : -0.5f);
                 float lp, bp, hp;
@@ -847,7 +1108,7 @@ struct DrumVoice {
                         + ((phase3 < 0.5f) ? 0.33f : -0.33f);
             float lp, bp, hp;
             filt.processFast(metal * 0.55f + s_noise.white() * 0.45f, lp, bp, hp);
-            out = hp * curEnv * ((type == TR_CY) ? 0.50f : 0.48f);
+            out = hp * curEnv * ((type == TR_CY) ? 0.72f : 0.92f);
         }
         return out * amp;
     }
@@ -944,11 +1205,14 @@ static void triggerActiveSynthNote(int keyIdx, bool legato, const StudioParams& 
             s_odyssey.noteOn(loHz, hiHz, legato, p.odyssey);
             break;
         }
+        case ENGINE_PROONE:
+            s_proone.noteOn(hz, legato, p.proone);
+            break;
     }
 }
 
 static void releaseActiveSynthAll(const StudioParams& p) {
-    s_stylo.noteOff(); s_moog.noteOff(); s_juno.allOff(); s_odyssey.noteOff(p.odyssey);
+    s_stylo.noteOff(); s_moog.noteOff(); s_juno.allOff(); s_odyssey.noteOff(p.odyssey); s_proone.noteOff(p.proone);
 }
 
 static void fireArpStep(const StudioParams& p, int gateSamples) {
@@ -1139,7 +1403,8 @@ void AudioEngine::renderBlock(int16_t* outInterleaved, int numFrames) {
         bool anySynth = (p.engine == ENGINE_STYLO   && s_stylo.isActive()) ||
                         (p.engine == ENGINE_MOOG    && s_moog.isActive()) ||
                         (p.engine == ENGINE_JUNO    && s_juno.isAnyActive()) ||
-                        (p.engine == ENGINE_ODYSSEY && s_odyssey.isActive(p.odyssey));
+                        (p.engine == ENGINE_ODYSSEY && s_odyssey.isActive(p.odyssey)) ||
+                        (p.engine == ENGINE_PROONE  && s_proone.isActive(p.proone));
         if (!anyDrum && !anySynth && !s_tb.isActive() && s_reverb.isIdle() && absf(s_driveCab.z) < 1e-5f) {
             memset(outInterleaved, 0, sizeof(int16_t) * numFrames * 2);
             compGrDb_ = 0.0f;
@@ -1155,12 +1420,14 @@ void AudioEngine::renderBlock(int16_t* outInterleaved, int numFrames) {
     const float styloDecCR  = decayCoefMsCR(30.0f, 3.5f);
     const float styloRelCR  = decayCoefMsCR(18.0f, 4.5f);
 
-    MoogBlockCoefs moogC;
-    JunoBlockCoefs junoC;
-    ArpBlockCoefs  arpC;
+    MoogBlockCoefs   moogC;
+    JunoBlockCoefs   junoC;
+    ArpBlockCoefs    arpC;
+    ProOneBlockCoefs proC;
     if (p.engine == ENGINE_MOOG)         s_moog.prepareBlock(p, moogC);
     else if (p.engine == ENGINE_JUNO)    s_juno.prepareBlock(p, junoC);
     else if (p.engine == ENGINE_ODYSSEY) s_odyssey.prepareBlock(p, arpC);
+    else if (p.engine == ENGINE_PROONE)  s_proone.prepareBlock(p, proC);
 
     const float stepSecBase = 15.0f * fastInv(clampf(p.bpm, 60.0f, 180.0f));
     const int   baseStepSamples = static_cast<int>(stepSecBase * SAMPLE_RATE);
@@ -1235,6 +1502,7 @@ void AudioEngine::renderBlock(int16_t* outInterleaved, int numFrames) {
             case ENGINE_MOOG:    s_moog.updateCR(p, moogC); break;
             case ENGINE_JUNO:    s_juno.updateCR(p, junoC); break;
             case ENGINE_ODYSSEY: s_odyssey.updateCR(p, arpC); break;
+            case ENGINE_PROONE:  s_proone.updateCR(p, proC); break;
         }
         s_tb.updateCR(p.tb, tbFNormCR, tbFAccCR);
         s_scSynth.updateCR(p.mixer.scSynth ? p.mixer.scDepth : 0, scRelCR);
@@ -1252,6 +1520,7 @@ void AudioEngine::renderBlock(int16_t* outInterleaved, int numFrames) {
                 case ENGINE_MOOG:    synL = synR = s_moog.stepAudio(p.moog, moogC); break;
                 case ENGINE_JUNO:    s_juno.stepAudio(p.juno, junoC, synL, synR); break;
                 case ENGINE_ODYSSEY: synL = synR = s_odyssey.stepAudio(p.odyssey, arpC); break;
+                case ENGINE_PROONE:  synL = synR = s_proone.stepAudio(p.proone, proC); break;
             }
             if (synL != 0.0f || synR != 0.0f) {
                 synL = fastTanh(synL) * gSynEff;
