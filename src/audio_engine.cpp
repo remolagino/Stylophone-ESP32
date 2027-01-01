@@ -1717,6 +1717,7 @@ static uint8_t*              s_usbRing  = nullptr;
 static std::atomic<uint32_t> s_usbWr{0};
 static std::atomic<uint32_t> s_usbRd{0};
 static int                   s_usbTxOff = 0;
+static uint32_t              s_usbStallMs = 0;
 static uint16_t              s_usbSeq   = 0;
 static bool                  s_usbWasOn = false;
 static bool                  s_clockWasActive = false;
@@ -2168,12 +2169,16 @@ void AudioEngine::setUsbStream(bool enable) {
         }
         if (s_usbRing) {
             s_usbTxOff = 0;
+            s_usbStallMs = 0;
+            Serial.setTxTimeoutMs(2);
             s_usbRd.store(s_usbWr.load(std::memory_order_acquire), std::memory_order_release);
             usbStream_.store(true, std::memory_order_release);
         }
     } else {
         usbStream_.store(false, std::memory_order_release);
         s_usbTxOff = 0;
+        s_usbStallMs = 0;
+        Serial.setTxTimeoutMs(100);
     }
 }
 
@@ -2186,15 +2191,37 @@ int AudioEngine::pumpUsbStream() {
     uint32_t wr = s_usbWr.load(std::memory_order_acquire);
 
     // Sur ESP32-S3 HWCDC, le buffer TX par défaut vaut 256 octets (< 1032 octets par paquet STYA) :
-    // on émet donc par tranches non bloquantes de availableForWrite() avec suivi d'offset s_usbTxOff !
+    // on émet donc par tranches non bloquantes de availableForWrite() avec suivi d'offset s_usbTxOff.
+    // Si le FIFO TX HWCDC se fige (erratum IN_EMPTY ESP32-S3), un nudge Serial.write(..., 1)
+    // déclenche hw_cdc_prime_tx() (borné à 2 ms via setTxTimeoutMs(2)) et débloque le flux sans coupure !
     while (totalBytes < (USB_SLOT_BYTES * 4) && rd != wr) {
         int avail = Serial.availableForWrite();
         if (avail <= 0) {
-            if (++emptyWaits > 6 || (esp_timer_get_time() - tStart) >= 2000) break;
+            if (++emptyWaits > 6 || (esp_timer_get_time() - tStart) >= 2000) {
+                uint32_t nowMs = millis();
+                if (s_usbStallMs == 0) {
+                    s_usbStallMs = nowMs;
+                } else if ((nowMs - s_usbStallMs) >= 15UL) {
+                    s_usbStallMs = nowMs;
+                    const uint8_t* pkt = s_usbRing + (rd % USB_RING_SLOTS) * USB_SLOT_BYTES;
+                    size_t n = Serial.write(pkt + s_usbTxOff, 1);
+                    if (n > 0) {
+                        s_usbTxOff += static_cast<int>(n);
+                        totalBytes += static_cast<int>(n);
+                        if (s_usbTxOff >= USB_SLOT_BYTES) {
+                            s_usbTxOff = 0;
+                            ++rd;
+                            s_usbRd.store(rd, std::memory_order_release);
+                        }
+                    }
+                }
+                break;
+            }
             delayMicroseconds(100);
             continue;
         }
         emptyWaits = 0;
+        s_usbStallMs = 0;
         const uint8_t* pkt = s_usbRing + (rd % USB_RING_SLOTS) * USB_SLOT_BYTES;
         int rem = USB_SLOT_BYTES - s_usbTxOff;
         int chunk = (avail < rem) ? avail : rem;

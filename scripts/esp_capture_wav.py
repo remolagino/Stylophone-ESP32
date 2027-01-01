@@ -97,6 +97,7 @@ def main():
         out_path = "esp_capture_" + datetime.now().strftime("%Y%m%d_%H%M%S") + ".wav"
 
     aplay_proc = None
+    aplay_cmd = None
     if args.live:
         aplay_bin = shutil.which("aplay")
         if not aplay_bin:
@@ -104,16 +105,13 @@ def main():
             sys.exit(1)
         buf_us = max(20000, args.latency * 1000)
         per_us = max(5000, buf_us // 4)
-        aplay_proc = subprocess.Popen(
-            [
-                aplay_bin, "-q", "-t", "raw",
-                "-f", "S16_LE", "-r", str(SAMPLE_RATE), "-c", str(CHANNELS),
-                "--buffer-time=" + str(buf_us),
-                "--period-time=" + str(per_us),
-            ],
-            stdin=subprocess.PIPE,
-            bufsize=0,
-        )
+        aplay_cmd = [
+            aplay_bin, "-q", "-t", "raw",
+            "-f", "S16_LE", "-r", str(SAMPLE_RATE), "-c", str(CHANNELS),
+            "--buffer-time=" + str(buf_us),
+            "--period-time=" + str(per_us),
+        ]
+        aplay_proc = subprocess.Popen(aplay_cmd, stdin=subprocess.PIPE, bufsize=0)
 
     wav_file = None
     if save_wav:
@@ -160,6 +158,11 @@ def main():
                         except Exception:
                             aplay_proc.kill()
                         aplay_proc = None
+                        if aplay_cmd and not stop_evt.is_set():
+                            try:
+                                aplay_proc = subprocess.Popen(aplay_cmd, stdin=subprocess.PIPE, bufsize=0)
+                            except Exception:
+                                aplay_proc = None
         finally:
             if wav_file:
                 try:
@@ -185,6 +188,7 @@ def main():
     t_start = time.monotonic()
     t_last_ui = t_start
     t_last_retry = t_start
+    t_last_pkt = t_start
     last_pk, last_rms = -99.0, -99.0
 
     try:
@@ -206,9 +210,9 @@ def main():
                     break
                 if chunk:
                     buf.extend(chunk)
-            elif packets_ok == 0:
+            else:
                 now = time.monotonic()
-                if now - t_last_retry >= 0.6:
+                if packets_ok == 0 and (now - t_last_retry) >= 0.6:
                     t_last_retry = now
                     try:
                         os.write(fd, b"c\n")
@@ -216,6 +220,13 @@ def main():
                         pass
                     sys.stdout.write(f"\r  En attente du flux STYA sur {port} ({now - t_start:.1f}s)...   ")
                     sys.stdout.flush()
+                elif packets_ok > 0 and (now - t_last_pkt) >= 1.2 and (now - t_last_retry) >= 1.0:
+                    # Watchdog anti-gel USB-CDC : relance silencieusement le flux si l'ESP32 s'est figé
+                    t_last_retry = now
+                    try:
+                        os.write(fd, b"c\n")
+                    except (BlockingIOError, OSError):
+                        pass
 
             # Extraction de tous les paquets 'STYA' complets (taille fixe firmware : 1024 octets = 256 frames stéréo)
             while True:
@@ -245,6 +256,7 @@ def main():
                         packets_dropped += (seq - expected) & 0xFFFF
                 last_seq = seq
                 packets_ok += 1
+                t_last_pkt = time.monotonic()
                 total_frames += payload_len // (CHANNELS * SAMPLE_WIDTH)
 
                 if wav_file or aplay_proc:
